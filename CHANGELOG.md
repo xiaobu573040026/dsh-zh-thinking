@@ -10,6 +10,20 @@
 - 按 provider/model 分组统计
 - 日语/韩语判定
 
+## [0.4.0] — 2026-11-28
+
+### Added
+- **适配范围（README 新增章节）**：写明这是 **DeepSeekRuntime（DSH）** 的宿主层插件，实测 `0.2.2-rc.5`，声明 `engines.dsh: >=0.2.2-rc.1 <0.3.0-0`，并列出所依赖的宿主 API（`llm/stream` waterfall、`systemPrompt`、`webServer.register`、client slots）。
+- **`docs/RELEASE.md`**：版本号规则（SemVer）、发布前检查清单、一键发布命令、手动兜底步骤、已知故障处置表。
+- **`scripts/release.mjs`**：一键发布 —— 校验 → bump → 写 CHANGELOG → 打包 zip → commit → tag → push（HTTP/1.1 + 5 次重试）→ GitHub Release + 上传 `dsh-zh-thinking-v<ver>.zip` → 快照分支 `release/<ver>`。
+- 仓库 About 改为**中文**，写明适配的应用与版本。
+
+### Changed
+- `.gitignore` 增加 `releases/`：压缩包只作为 Release 资产，不进仓库历史。
+
+### Notes
+- 本版没有改动运行时代码，行为与 0.3.0 完全一致；升级是为了让"版本 → 打包 → 发布"这条链路可复现。
+
 ## [0.3.0] — 2026-11-28
 
 ### Added

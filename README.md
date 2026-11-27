@@ -14,6 +14,7 @@
 ## 目录
 
 - [这是什么](#这是什么)
+- [适配范围](#适配范围)
 - [为什么"只写提示词"不行](#为什么只写提示词不行)
 - [工作原理](#工作原理)
 - [和已有的开源方案比](#和已有的开源方案比)
@@ -63,6 +64,26 @@ DeepSeek 系模型在 `reasoningEffort` 拉满时，思考（reasoning / CoT）�
 | 自动展开思考 | client | MutationObserver 扫折叠头，自动点开；`all` / `live` 两档 |
 | 中文思考面板 | client | 设置页一页卡片：拦截数、中文率、英文开场 Top 榜、24 小时分布 |
 | 熔断（成本保护） | host | 连续判死 N 次进冷却，冷却期内不再丢弃重采样，避免翻倍烧 token |
+
+---
+
+## 适配范围
+
+这插件**只能在 DeepSeekRuntime（DSH）里跑**，它不是独立的模型服务，也不是通用的 OpenAI 代理中间件——它挂的是 DSH 宿主提供的 `llm/stream` waterfall。
+
+| 项目 | 说明 |
+|---|---|
+| 宿主应用 | **DeepSeekRuntime（DSH）** 桌面版 / 自建 Web 托管（本项目配套的 [dsh-web-host](https://github.com/sgy666/dsh-web-host) 也可以） |
+| 实测版本 | **DSH `0.2.2-rc.5`**（2026-11-28，Windows 11 + Node 24.16，provider `workbuddy` / 模型 `cn:deepseek-v4.1-flash`，`reasoningEffort: max`） |
+| 声明支持 | `engines.dsh: >=0.2.2-rc.1 <0.3.0-0` —— 0.3.0 起加载器与 `llm/stream` 契约可能有破坏性变更，**未验证** |
+| 依赖的宿主能力 | `llm/stream` waterfall、`systemPrompt.section()` / `.context()`、`webServer.register()`、client `slots` 与 `styles.insert()` |
+| Node | ≥ 20（实测 24.x） |
+| 平台 | Windows / macOS / Linux 均可（纯 JS，无原生模块）；**面板与自动展开**要有 Web 前端（桌面版与浏览器版都有） |
+| 不需要 | 不需要额外的模型 API、不需要联网授权、不需要改 DSH 安装目录 |
+
+**怎么查自己的版本**：桌面版 `设置 → 关于`；命令行 `dsh --version`；或在仓库里看 `~/.dsh/profiles/<profile>/package.json` 里 `@deepseek-ai/dsh-base` 的版本号。
+
+> 宿主升级到 `0.3.x` 后如果面板不出现、或思考不再被拦，先看 [怎么确认它真的在生效](#怎么确认它真的在生效) 里的 `events.jsonl`，再对照本表判断是不是契约变了。
 
 ---
 
