@@ -1,0 +1,8 @@
+# 统一换行：仓库内一律 LF（Windows 上也不会反复出现 "LF will be replaced by CRLF"）
+* text=auto eol=lf
+
+# 二进制
+*.png binary
+*.jpg binary
+*.ico binary
+*.zip binary

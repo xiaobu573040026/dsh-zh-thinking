@@ -1,0 +1,397 @@
+# dsh-zh-thinking · 让模型**强制用中文思考**
+
+> DSH（DeepSeekRuntime）插件。不是"提示它用中文"，而是**在流上拦**：模型第一句思考要是英文，那一次尝试直接丢掉、整段重新采样，只有中文思考才会被送到你眼前。
+>
+> 另外附赠两件小事：**自动展开思考**（不用每次都点开）、**中文思考面板**（看模型今天乖不乖）。
+
+![license](https://img.shields.io/badge/license-MIT-blue.svg)
+![version](https://img.shields.io/badge/version-0.3.0-green.svg)
+![tests](https://img.shields.io/badge/tests-39%20passing-brightgreen.svg)
+![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.1-blueviolet.svg)
+
+---
+
+## 目录
+
+- [这是什么](#这是什么)
+- [为什么"只写提示词"不行](#为什么只写提示词不行)
+- [工作原理](#工作原理)
+- [和已有的开源方案比](#和已有的开源方案比)
+- [功能详解](#功能详解)
+- [安装](#安装)
+- [配置](#配置)
+- [HTTP API](#http-api)
+- [怎么确认它真的在生效](#怎么确认它真的在生效)
+- [实测数据](#实测数据)
+- [成本与边界](#成本与边界)
+- [FAQ](#faq)
+- [目录结构](#目录结构)
+- [开发](#开发)
+- [Roadmap](#roadmap)
+- [License 与致谢](#license-与致谢)
+
+---
+
+## 这是什么
+
+DeepSeek 系模型在 `reasoningEffort` 拉满时，思考（reasoning / CoT）经常整段飘成英文，哪怕你明确要求"用中文思考"。中文模型说中文、英文模型说英文，本来没毛病，可一旦思考是英文：
+
+- 你的中文提问被翻译成英文再推理，**中间的语义损耗不可见**；
+- 想检查它有没有想歪，得先读一遍英文；
+- 团队里英文不熟的人**根本没法审**它的推理过程。
+
+社区最早的解法都是往系统提示词里塞一句"请用中文思考"。短期有效，长期不稳定——模型写着写着就切回英文，尤其是**第一个词**。
+
+这个插件换了个位置下手：**提示词只是第一道便宜闸门，真正的强制放在 `llm/stream` waterfall 上**。
+
+```
+上游流 ──┬─ 扣住开头 chunk（先不往下游发）
+         ├─ 攒够证据 → 判语言
+         │     中文 → 放行（下游看到逐 chunk 相同的流）
+         │     英文 → 整段丢弃（abort 这次上游流）+ 带硬指令重新发一次请求
+         │             只把重采样后的流透传给下游
+         └─ 判不出 / 预算用完 → fail-open（绝不吞掉回答）
+```
+
+一句话原理：**模型自己决定不了要不要中文，那就让"英文的那一次"根本到不了你面前。**
+
+三个功能，一个插件：
+
+| 功能 | 侧面 | 一句话 |
+| --- | --- | --- |
+| 强制中文思考 | host | 扣住 reasoning 开头 ~64 字符判语言，英文就整段丢弃重采样 |
+| 自动展开思考 | client | MutationObserver 扫折叠头，自动点开；`all` / `live` 两档 |
+| 中文思考面板 | client | 设置页一页卡片：拦截数、中文率、英文开场 Top 榜、24 小时分布 |
+| 熔断（成本保护） | host | 连续判死 N 次进冷却，冷却期内不再丢弃重采样，避免翻倍烧 token |
+
+---
+
+## 为什么"只写提示词"不行
+
+这不是我的主观判断，而是社区回放实测的结果（[dsh-zh-yayan](https://github.com/ArthurZhu1992/dsh-lang-rule) 公布的 n=264 / n=80 样本）：
+
+| 情形 | 整段被英文主导的比例 |
+| --- | --- |
+| 无插件 | 28.0%（首句英文） |
+| 首句**英文** | **81.1%**（60/74） |
+| 首句**中文** | **1.1%**（2/190） |
+
+**首句是唯一强预测因子。** 首句一旦英文，八成以上整段就是英文；首句中文，几乎不会跑偏。
+
+提示词能"劝"首句，但劝不动的时候你没有任何手段——那一次请求照样跑完，你照样读英文。把闸门放到流上，才能让"劝不动的这一次"**整段作废**，代价只是一次重采样。
+
+同理，另两个细节决定了"提示词方案"的实际效果上限：
+
+- **system 之后还插着大量 user 文本**（runtime-context 快照、团队分派模板，实测 15k+ 字符），所以「把规则写在 system 末尾」并不等于写在**请求整体末尾**，recency 效应打折；
+- **子会话**（subagent）的首句英文率显著高于主会话（32.5% vs 10.9%），而很多插件只往主会话注入提示词。
+
+本插件不跟这些细节较劲——它不依赖模型配合。
+
+---
+
+## 工作原理
+
+### 1. 判语言（`lib/judge.js`，纯函数）
+
+先剥掉噪声：代码块、行内代码、URL、`C:\` 与 POSIX 路径、`0x` 十六进制、纯数字、标点。
+然后数窗口内的汉字数、英文词数、ASCII 字母数与「干净字符数」。
+
+判定顺序：
+
+| 条件 | 结论 | 动作 |
+| --- | --- | --- |
+| 汉字 ≥ `minHan`（默认 3） | `cjk` | 立即放行 |
+| 无汉字、英文词 ≥ 6、ASCII ≥ 24 | `latin` | 丢弃 + 重采样 |
+| 干净字符 ≥ `probeChars`（默认 64）且英文词 ≥ 3 或 ASCII ≥ 24 | `latin` | 丢弃 + 重采样 |
+| 干净字符 ≥ `probeChars` 但两个特征都不足 | `exhausted` | fail-open 放行（记 `inconclusive`） |
+| 证据不够 | `pending` | 继续扣 |
+
+典型结果：`"思考Quoting mangled. Let me write a small .sh"` → 汉字只有 2 个（"思考"），英文词 7 个 → `latin`；`"我先看下这个报错"` → 汉字 7 个 → `cjk`。
+
+### 2. 闸门（`lib/index.js`，`llm/stream` waterfall）
+
+```ts
+ctx.on("llm/stream", (options, next) => enforce(options, next))
+```
+
+- 扣住开头 chunk：`block-start(reasoning)` → 记 index；`reasoning-delta` → 攒文本跑判定；reasoning 结束或**任何非 reasoning 块**出现 → 立即放行（fail-open，绝不扣住可见输出）。
+- 判成 `latin` 且还有预算：`iter.return()` 中断这次上游流 → 浅拷贝一份 `options`、把硬指令追加到 `system`、**重新起一次请求** → 只把重采样后的 chunk 透传给下游。
+- 重发时挂 `Symbol.for("dsh-zh-thinking.re-entry")` + `AsyncLocalStorage` 双重防重入——否则会自己拦自己，无限递归。
+- 宿主给 agent-loop 的请求是 **deep-frozen** 的（直接改会抛），所以必须克隆对象，不能原地改。
+
+> 这一段是整个项目唯一有技术难度的地方：waterfall 里"丢流 + 重发 + 只透传第二次结果"，还要保证 usage / tool-call / finish 的语义不被破坏。
+
+### 3. 熔断
+
+模型如果就是不服（连续 `breaker=3` 次判死），继续每轮重采样只会让 token 翻倍。所以连续判死到阈值后进 `cooldownMs=10min` 冷却：冷却期内正常调用、正常出结果，只是**不再丢弃重采样**。一次 `ok` 就把计数清零，不会误伤偶发英文。
+
+---
+
+## 和已有的开源方案比
+
+社区已经有几个同类插件，都是 DSH 插件、都值得尊敬。差别在**强制发生在哪一层**：
+
+| 维度 | [dsh-thinking-language](https://github.com/qingmomo233/dsh-thinking-language) | [dsh-chinese-thinking](https://github.com/DevilSpiderX/dsh-chinese-thinking) | [dsh-zh-yayan](https://github.com/ArthurZhu1992/dsh-lang-rule) | [dsh-language-guard](https://github.com/58fly/dsh-language-guard) | **本插件** |
+| --- | --- | --- | --- | --- | --- |
+| 手段 | 系统提示词 + 设置页选语言 | 提示词 + 只读检测 + **下一次**请求强化 + 可选事后翻译 | 五个提示词通道（head/mid/tail/context） | 工具文档后重申 + 周期提醒 | **提示词 + `llm/stream` 丢流重采样** |
+| 当前回合就生效 | 否（新会话） | 否（下一次请求） | 否（提示词） | 否 | **是（当前这次请求内）** |
+| 英文那一次会不会到你眼前 | 会 | 会 | 会 | 会 | **不会（整段丢弃）** |
+| 子代理 / 子会话 | 取决于注入范围 | 记录子会话偏弱 | 有 subagent 通道 | 明确跳过 | **统一（闸门在 llm 层）** |
+| 成本 | 0 | 0（不开翻译） | 0 | 0 | 中文首句 0 额外请求；英文首句 +1 次请求 |
+| 自动展开思考 | — | — | — | — | **有** |
+| 统计面板 | — | — | — | — | **有**（含 24h 分布） |
+| 成本熔断 | — | — | — | — | **有** |
+
+诚实说明：本插件的思路**站在前面几个项目的数据上**（尤其 zh-yayan 的"首句是唯一强预测因子"），如果只需要"劝一劝 + 零成本"，它们更合适；如果你受够了"劝不动的那些次"，就换本插件。
+
+---
+
+## 功能详解
+
+### 1. 强制中文思考（host）
+
+见上面流程图。所有事件落到 `<stateDir>/events.jsonl`，一行一个 JSON，`node bin/report.mjs` 直接出人话统计。
+
+### 2. 自动展开思考（client）
+
+宿主**没有**暴露 reasoning 的折叠状态（client 服务里只有 layout/locale/sessions/slots/theme/timer/...，没有任何"展开/收起"API），所以客户端半用最小侵入方式：
+
+- 扫 `[aria-expanded="false"]` 与 `details:not([open])`；
+- 只对**折叠头文本以** `思考 / 深度思考 / 思维 / 推理 / Thinking / Reasoning` **开头**的节点点开（避免误伤会话标题、分组标题）；
+- 每轮最多处理 12 个候选，`MutationObserver` 120ms 合流，不抢主线程；
+- 每次命中都把 DOM 摘要 `POST /zh-thinking/api/probe` 写进 `probe.jsonl`——**选择器按实测校准，不靠猜**。宿主改 UI 后把 `probe.jsonl` 贴给开发者即可修。
+
+`expandMode: all` 历史+实时都展开；`live` 只展开正在生成的（不打扰回看）。
+
+### 3. 中文思考面板（client）
+
+设置页「中文思考」一页卡片，每 5 秒刷新：
+
+- **拦下的英文思考** — `retry` + `gave-up` 次数；
+- **首句即中文 / 最终中文率** — 分母是"有 reasoning 的调用"，不算无 thinking 的调用；
+- **丢弃字符** — 那几次作废尝试浪费了多少字符；
+- **英文开场 Top 榜** — 模型最爱用哪两个词开头（`i need` / `let me` / `looking at`…），数据来自被丢弃样本的前两个 ASCII 词，做不了假；
+- **24 小时分布** — 柱高 = 调用量，颜色 = 那一小时的最终中文率（绿 100% / 黄 50%+ / 红更低）；
+- 开关：自动展开、展开范围、`gate`——**保存后下一次模型调用即生效，不用重启**（插件每秒最多重读一次 `config.json`）。
+
+### 4. 熔断
+
+见[工作原理 3](#3-熔断)。事件里记一条 `cooldown`，面板和 `report.mjs` 都能看到。
+
+---
+
+## 安装
+
+要求 **DSH ≥ 0.2.2-rc.1**（在 `0.2.2-rc.5` 上实测）。
+
+### 方式 A：从 GitHub 装（推荐）
+
+```powershell
+dsh plugin --profile desktop add github:sgy666/dsh-zh-thinking
+```
+
+或直接告诉 DSH 里的助手：「用插件管理器安装 `github:sgy666/dsh-zh-thinking`」。
+
+### 方式 B：本地源码
+
+```powershell
+# 想改代码就让 DSH 直接引用源码目录（junction，改动即时生效）
+dsh plugin --profile desktop add link:D:/Repos/dsh-zh-thinking
+# 只想用（拷贝安装）
+dsh plugin --profile desktop add file:D:/Repos/dsh-zh-thinking
+```
+
+> `file:` 是**拷贝**，源码改动不会同步，而且 pnpm 重装会清掉包目录里的状态文件；
+> `link:` 会把 `node_modules/<包名>` 做成 junction 指向源码目录，改完重启即可。
+
+### 装完重启一次
+
+新 bundle 需要重新加载 profile。重启后：
+
+1. 设置页出现「中文思考」面板 → 说明 client 半加载成功；
+2. `<插件目录>/.state/events.jsonl` 出现 `apply` → 说明 host 半加载成功；
+3. 随便发一句话，`events.jsonl` 出现 `ok` / `no-reasoning` → 说明闸门真的在流水线上。
+
+---
+
+## 配置
+
+`cordis.patch.yml` 的 `config` 是默认值；面板保存的值写进 `<stateDir>/config.json` 并**覆盖它**（所以 UI 开关不会重启回弹）。
+
+| 键 | 默认 | 含义 |
+| --- | --- | --- |
+| `enabled` | `true` | 总开关 |
+| `prompt` | `true` | 注入 order=10250 的中文思考小节（便宜的第一道闸门） |
+| `gate` | `true` | 是否在 `llm/stream` 上强制校验。关掉 = 退化成普通提示词插件 |
+| `probeChars` | `64` | 攒够多少个干净字符仍无结论就放行 |
+| `minHan` | `3` | 窗口内出现几个汉字即判为中文 |
+| `maxAttempts` | `2` | 总尝试次数（含第一次）；`1` = 不重采样 |
+| `skipPurposes` | `[]` | 这些 purpose 的调用不校验 |
+| `log` | `true` | 事件写 `<stateDir>/events.jsonl` |
+| `stateDir` | `<包目录>/.state` | 状态目录；`DSH_ZH_THINKING_STATE` 可覆盖 |
+| `autoExpand` | `true` | 客户端自动展开思考 |
+| `expandMode` | `all` | `all` 历史+实时 / `live` 只展开正在生成的 |
+| `breaker` | `3` | 连续判死几次后进冷却 |
+| `cooldownMs` | `600000` | 冷却时长（10 分钟） |
+
+> 面板里改的 `gate` / `autoExpand` / `expandMode` / 判据参数**下一次模型调用即生效**；
+> `enabled`、`prompt`、`stateDir` 这类装配级开关需要重启。
+
+---
+
+## HTTP API
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/zh-thinking/api/stats` | `{ok, version, stateDir, config, stats}` |
+| GET | `/zh-thinking/api/events?limit=N` | 最近 N 条事件（1..200） |
+| GET/POST | `/zh-thinking/api/config` | 读/写配置（POST 只接受白名单键） |
+| POST | `/zh-thinking/api/probe` | 客户端上报 DOM 摘要，追加 `probe.jsonl` |
+
+跨站 `Origin` 一律 403（`sameOrigin` 检查）；`probe.jsonl` 超过 2MB 自动轮转成 `.1`。
+
+```powershell
+# 最容易的验证方式：浏览器直接打开
+# http://127.0.0.1:<你的 DSH 端口>/zh-thinking/api/stats
+```
+
+---
+
+## 怎么确认它真的在生效
+
+```powershell
+cd <插件目录>
+npm test                          # 39 个测试：判定 / 闸门 / 配置优先级 / 统计 / API / 客户端结构
+node bin/report.mjs --last 10     # 真实运行统计：重采样率、最终中文率、丢弃字符、Top 榜
+```
+
+`events.jsonl` 里认这几种事件：
+
+| 事件 | 含义 |
+| --- | --- |
+| `apply` | 插件被宿主加载（含生效配置与环境探测） |
+| `ok` | 首句即中文，原样放行 |
+| `retry` → `ok-after-retry` | 英文被丢弃、重采样成功（**这就是"强制"生效**） |
+| `gave-up` | 重采样后仍英文，fail-open 放行（不吞回答） |
+| `no-reasoning` | 该路由没有 reasoning，插件不介入 |
+| `inconclusive` | 有 reasoning 但判不出（开头是代码/路径），保守放行 |
+| `cooldown` | 熔断生效，本轮不重采样 |
+
+客户端侧看 `probe.jsonl`：有 `survey` 没有 `expand`，说明折叠头选择器没匹配上（把 survey 内容贴出来即可校准）。
+
+---
+
+## 实测数据
+
+本机真实运行（DSH 0.2.2-rc.5 + `openai-completions` 兼容 provider `cn:deepseek-v4.1-flash`，`reasoningEffort: max`），2026-11-28：
+
+```text
+calls=180  withReasoning=123
+ok=107  ok-after-retry=1  gave-up=0  no-reasoning=57  inconclusive=15
+retries=1  discardedChars=125
+首句中文率 87.0%   最终中文率 87.8%
+英文开场 Top: "huge insight" ×1
+```
+
+- 有 reasoning 的 123 次里，107 次首句就是中文；13 次判不出（开头是 shell 命令 / 路径），保守放行；
+- 只有 **1 次**真的判成英文 → 丢弃 125 字符 → 重采样成功（`ok-after-retry`）；
+- 对照无插件基线 28.0% 的首句英文率，本机此时约 2% 左右（样本小，不夸大成结论）。
+
+结论：**闭环成立**——判英文、丢整次、重采样、只发中文，全链路在真实 provider 上跑通，没有一次 `gave-up`（也就没有吞过回答）。
+
+---
+
+## 成本与边界
+
+- **中文首句零额外请求**：只是开头 ~64 个干净字符延迟到判定后才下发（毫秒级）。
+- **英文首句多一次请求**：被丢弃那次的 token 不进对话（事件里记 `discarded` 字符数），但确实多花一次钱。熔断就是为此。
+- **只看开头**：中途转英文不会被拦（刻意取舍——开头之后的长度不可控，拦下去成本会失控）。
+- **`reasoningEffort: off` / 无 reasoning 的路由不介入**：没 thinking 就没得判。
+- **不 import 任何 `@deepseek-ai/dsh-*` 包**：这些包由宿主 loader 解析，插件自带 node_modules 反而会崩。
+- **零第三方依赖**：全部是 node 内置模块 + 相对导入，不需要 `pnpm install`、不需要 schemastery，装进 profile 就能跑。
+- **自动展开依赖 DOM 选择器**：宿主改 UI 结构后需按 `probe.jsonl` 校准（这是唯一"不硬"的地方）。
+- **`purpose` 实测是空字符串**（不是 `agent-loop`），所以 `skipPurposes` 目前挡不住主循环，只对显式设 purpose 的调用有效。
+- 不做"事后翻译"：那只是把英文思考换个语言给你看，模型还是在用英文想。真要翻译可以装官方 `@deepseek-ai/dsh-experimental-cot-translation-bundle`，两者不冲突。
+
+---
+
+## FAQ
+
+**Q：会不会把我的回答吞掉？**
+不会。三条 fail-open 保底：判不出、预算用完、重采样仍英文（`gave-up`）——全部原样放行。
+
+**Q：子代理（subagent）也生效吗？**
+生效。闸门挂在 `llm` 服务的 `llm/stream` waterfall 上，所有走这个接口的调用（主循环、子代理、后台任务）都会经过它。这一点比"往系统提示词里加分节"更彻底。
+
+**Q：为什么不用"翻译思考内容"来解决？**
+翻译改的是**显示**，模型还是在用英文想。它能让日志变中文，但改不了"中文提问被翻成英文再推理"的语义损耗。
+
+**Q：会不会和别的语言插件冲突？**
+如果同时装了别的"提示词型"语言插件，只会多一段提示词，不会有副作用；但**不要**同时装两个"流层强制"插件，否则会互相丢流、重采样翻倍。
+
+**Q：模型就是不听话怎么办？**
+熔断会接管：连续 3 次判死后进入 10 分钟冷却，期间照常出结果。想更硬可以把 `maxAttempts` 提到 3，但注意成本是乘法关系。
+
+**Q：改完代码要重装吗？**
+`link:` 安装不用（junction 指向源码，重启即可）；`file:` 拷贝安装要 `remove_bundle` 再装一次。
+
+---
+
+## 目录结构
+
+```
+dsh-zh-thinking/
+├── lib/
+│   ├── index.js        # 插件主体：提示词小节 + llm/stream 闸门 + 事件日志 + API 挂载
+│   ├── judge.js        # 纯函数语言判定（剥代码/路径/URL 后数汉字与英文词）
+│   ├── api.js          # /zh-thinking/api/* 四条路由（stats/events/config/probe）
+│   ├── stats.js        # 事件聚合（中文率、Top 开场词、24 小时分布）
+│   └── client.js       # 客户端半：自动展开 + 设置页面板（ModuleLoader 形态，无 JSX）
+├── bin/
+│   └── report.mjs      # 命令行统计
+├── test/
+│   ├── gate.test.mjs   # 闸门行为 + 判定语义（14 个用例，含熔断）
+│   ├── stats.test.mjs  # 聚合与 API
+│   ├── config.test.mjs # 配置优先级与夹紧
+│   └── client.test.mjs # 客户端入口/渲染/判定回归（钉住真实 DOM 采样）
+├── docs/
+│   ├── DETAIL.md       # 插件市场详情页文案
+│   ├── xiaohongshu.md  # 小红书风格介绍（长/短两版）
+│   └── PUBLISH.md      # 发布清单：仓库描述、topics、Release notes
+├── cordis.patch.yml    # bundle patch（默认配置）
+├── package.json
+├── CHANGELOG.md
+├── LICENSE
+└── README.md
+```
+
+---
+
+## 开发
+
+```powershell
+npm test          # 39 个测试，纯 node:test，无第三方依赖
+npm run check     # 六个入口文件的语法检查
+npm run report    # 真实运行统计
+```
+
+测试里**没有 mock 掉宿主契约**：闸门用例用假 `ctx`/假 `llm`，但假 `llm.stream` 会**重新经过监听器**，模拟宿主 waterfall 的真实时序——"自己拦自己"的问题就是这样被抓出来的。
+
+---
+
+## Roadmap
+
+- [ ] 面板里直接看"被丢弃样本"的原文（现在只存前两个英文词，存全文有隐私顾虑，考虑开关）
+- [ ] `expandMode: smart`——只展开"判过语言/被重采样"的那些思考
+- [ ] 按 provider/model 分组统计（现在是全局）
+- [ ] 多语言判定：日语/韩语（`judge.js` 已经是纯函数，扩展成本低）
+
+---
+
+## License 与致谢
+
+MIT。
+
+- 首句强预测因子的实测数据来自 [dsh-zh-yayan](https://github.com/ArthurZhu1992/dsh-lang-rule)（ArthurZhu1992），本插件的存在理由基本就建立在这组数据上；
+- `llm/stream` waterfall 的用法参考了 **billion-context**、**dsh-free-search** 这两个已装插件的真实实现；
+- 早期同类插件 [dsh-chinese-thinking](https://github.com/DevilSpiderX/dsh-chinese-thinking) 的"只读检测 + 下一次强化"路线，是本插件做"当前回合丢弃重采样"的直接反例。

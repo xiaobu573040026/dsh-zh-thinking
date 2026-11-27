@@ -1,0 +1,30 @@
+# dsh-zh-thinking 的 bundle patch：往 profile 里插一个插件行。
+# 安装时由 DSH 读取；这里的 config 是「默认值」，面板保存的值会覆盖它。
+- insert:
+    - id: zh-thinking
+      name: dsh-zh-thinking
+      config:
+        # ---- 强制中文思考 ----
+        enabled: true          # 总开关
+        prompt: true           # 注入 order=10250 的提示词小节（便宜的第一道闸门）
+        gate: true             # 在 llm/stream 上真正校验；关掉就退化成普通提示词插件
+        probeChars: 64         # 攒够多少个「干净字符」仍无结论就放行（fail-open）
+        minHan: 3              # 窗口内出现几个汉字即判为中文
+        maxAttempts: 2         # 总尝试次数（含第一次）；1 = 不重采样
+        skipPurposes: []       # 这些 purpose 的调用不校验，例如 [session-title]
+        log: true              # 事件写 <stateDir>/events.jsonl
+
+        # ---- 状态目录 ----
+        # 留空 = 包目录下的 .state。用 link: 安装时它就在项目里，稳定可复现；
+        # 用 file: 拷贝安装会被 pnpm 重装清掉，那种情况请填绝对路径，例如：
+        # stateDir: D:/Repos/dsh-zh-thinking/.state
+        # 也可以直接设环境变量 DSH_ZH_THINKING_STATE。
+
+        # ---- 客户端：自动展开思考 + 面板 ----
+        # 面板里改的值存在 <stateDir>/config.json，优先级高于这里的默认值。
+        autoExpand: true
+        expandMode: all        # all（历史+实时）| live（只展开正在生成的）
+
+        # ---- 成本保护 ----
+        breaker: 3             # 连续判死几次后进冷却
+        cooldownMs: 600000     # 冷却时长（10 分钟），冷却期内不再丢弃重采样
