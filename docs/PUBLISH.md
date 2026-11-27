@@ -6,15 +6,15 @@
 
 ## 0. 先替换占位符
 
-全文搜索 `sgy666`（出现在 `package.json`、`README.md`、`LICENSE`、`docs/DETAIL.md`、`docs/PUBLISH.md`），换成你的 GitHub 用户名。
+全文搜索 `xiaobu573040026`（出现在 `package.json`、`README.md`、`LICENSE`、`docs/DETAIL.md`、`docs/PUBLISH.md`），换成你的 GitHub 用户名。
 
 ```powershell
 cd <这个目录>
-(Get-ChildItem -Recurse -File -Include *.md,*.json,*.yml,LICENSE | Select-String -Pattern 'sgy666').Count
+(Get-ChildItem -Recurse -File -Include *.md,*.json,*.yml,LICENSE | Select-String -Pattern 'xiaobu573040026').Count
 # 替换（把 YOUR_NAME 换成你的用户名）：
 (Get-ChildItem -Recurse -File -Include *.md,*.json,LICENSE | ForEach-Object {
   $t = Get-Content $_.FullName -Raw -Encoding UTF8
-  if ($t -match 'sgy666') { Set-Content $_.FullName ($t.Replace('sgy666','YOUR_NAME')) -Encoding UTF8 -NoNewline }
+  if ($t -match 'xiaobu573040026') { Set-Content $_.FullName ($t.Replace('xiaobu573040026','YOUR_NAME')) -Encoding UTF8 -NoNewline }
 })
 ```
 
@@ -47,7 +47,7 @@ git -c user.name="你的名字" -c user.email="you@example.com" commit -m "feat:
 然后：
 
 ```powershell
-git remote add origin https://github.com/sgy666/dsh-zh-thinking.git
+git remote add origin https://github.com/xiaobu573040026/dsh-zh-thinking.git
 git push -u origin main
 ```
 
@@ -87,7 +87,7 @@ DSH 0.2.2-rc.5 · `cn:deepseek-v4.1-flash` · `reasoningEffort: max`
 
 ## 安装
 ```powershell
-dsh plugin --profile desktop add github:sgy666/dsh-zh-thinking
+dsh plugin --profile desktop add github:xiaobu573040026/dsh-zh-thinking
 ```
 ```
 

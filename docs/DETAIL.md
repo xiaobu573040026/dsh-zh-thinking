@@ -43,7 +43,7 @@ calls 180 / withReasoning 123 / ok 107 / ok-after-retry 1 / gave-up 0
 ## 命令与接口
 
 ```powershell
-dsh plugin --profile desktop add github:sgy666/dsh-zh-thinking
+dsh plugin --profile desktop add github:xiaobu573040026/dsh-zh-thinking
 node bin/report.mjs --last 10
 npm test        # 39 个测试
 ```

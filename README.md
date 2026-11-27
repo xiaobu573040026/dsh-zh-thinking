@@ -73,7 +73,7 @@ DeepSeek 系模型在 `reasoningEffort` 拉满时，思考（reasoning / CoT）�
 
 | 项目 | 说明 |
 |---|---|
-| 宿主应用 | **DeepSeekRuntime（DSH）** 桌面版 / 自建 Web 托管（本项目配套的 [dsh-web-host](https://github.com/sgy666/dsh-web-host) 也可以） |
+| 宿主应用 | **DeepSeekRuntime（DSH）** 桌面版 / 自建 Web 托管（本项目配套的 [dsh-web-host](https://github.com/xiaobu573040026/dsh-web-host) 也可以） |
 | 实测版本 | **DSH `0.2.2-rc.5`**（2026-11-28，Windows 11 + Node 24.16，provider `workbuddy` / 模型 `cn:deepseek-v4.1-flash`，`reasoningEffort: max`） |
 | 声明支持 | `engines.dsh: >=0.2.2-rc.1 <0.3.0-0` —— 0.3.0 起加载器与 `llm/stream` 契约可能有破坏性变更，**未验证** |
 | 依赖的宿主能力 | `llm/stream` waterfall、`systemPrompt.section()` / `.context()`、`webServer.register()`、client `slots` 与 `styles.insert()` |
@@ -208,10 +208,10 @@ ctx.on("llm/stream", (options, next) => enforce(options, next))
 ### 方式 A：从 GitHub 装（推荐）
 
 ```powershell
-dsh plugin --profile desktop add github:sgy666/dsh-zh-thinking
+dsh plugin --profile desktop add github:xiaobu573040026/dsh-zh-thinking
 ```
 
-或直接告诉 DSH 里的助手：「用插件管理器安装 `github:sgy666/dsh-zh-thinking`」。
+或直接告诉 DSH 里的助手：「用插件管理器安装 `github:xiaobu573040026/dsh-zh-thinking`」。
 
 ### 方式 B：本地源码
 

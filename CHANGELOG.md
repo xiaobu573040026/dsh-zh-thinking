@@ -10,6 +10,10 @@
 - 按 provider/model 分组统计
 - 日语/韩语判定
 
+## [0.4.1] — 2026-11-27
+
+- 仓库迁到 @xiaobu573040026（原名 sgy666），LICENSE / README / package.json / docs 里的链接与 clone 地址全部更新；本版不改运行时代码
+
 ## [0.4.0] — 2026-11-28
 
 ### Added
