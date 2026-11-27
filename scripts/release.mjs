@@ -135,10 +135,44 @@ const zipBytes = fs.statSync(zipPath).size;
 log(`打包 ${zipName}（${(zipBytes / 1024).toFixed(1)} KB）`);
 
 // ── 5/6. 提交与打标 ───────────────────────────────────────────────────────
+// 身份：优先 git config（仓库级会覆盖全局），其次环境变量，最后 bot 占位。
+const ident = (() => {
+  const read = (key, fallback) => {
+    try {
+      const v = run("git", ["config", "--get", key]).trim();
+      return v || fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  return {
+    name: process.env.GIT_AUTHOR_NAME || read("user.name", "release-bot"),
+    email: process.env.GIT_AUTHOR_EMAIL || read("user.email", "release-bot@users.noreply.github.com"),
+  };
+})();
+const identityArgs = ["-c", `user.name=${ident.name}`, "-c", `user.email=${ident.email}`];
+
 run("git", ["add", "-A"]);
-run("git", ["-c", "user.name=" + (process.env.GIT_AUTHOR_NAME || "release-bot"), "-c", "user.email=" + (process.env.GIT_AUTHOR_EMAIL || "release-bot@users.noreply.github.com"), "commit", "-m", `chore(release): ${tag}`]);
-run("git", ["tag", "-a", tag, "-m", `${pkg.name} ${tag}`]);
-log(`已提交并打标 ${tag}`);
+if (run("git", ["status", "--porcelain"]).trim()) {
+  run("git", [...identityArgs, "commit", "-m", `chore(release): ${tag}`]);
+  log(`已提交 ${tag}（author: ${ident.name}）`);
+} else {
+  log("工作区干净，跳过提交");
+}
+
+const tagExists = (() => {
+  try {
+    return run("git", ["rev-parse", "-q", "--verify", `refs/tags/${tag}`]).trim().length > 0;
+  } catch {
+    return false;
+  }
+})();
+if (tagExists) {
+  log(`tag ${tag} 已存在，跳过打标（已发布的 tag 不移动）`);
+} else {
+  run("git", [...identityArgs, "tag", "-a", tag, "-m", `${pkg.name} ${tag}`]);
+  log(`已打标 ${tag}`);
+}
 
 // ── 7. 推送（HTTP/1.1 + 重试） ────────────────────────────────────────────
 if (!skipPush) {
