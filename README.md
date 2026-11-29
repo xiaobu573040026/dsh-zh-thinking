@@ -5,7 +5,7 @@
 > 另外附赠两件小事：**自动展开思考**（不用每次都点开）、**中文思考面板**（看模型今天乖不乖）。
 
 ![license](https://img.shields.io/badge/license-MIT-blue.svg)
-![version](https://img.shields.io/badge/version-0.5.0-green.svg)
+![version](https://img.shields.io/badge/version-0.5.1-green.svg)
 ![tests](https://img.shields.io/badge/tests-55%20passing-brightgreen.svg)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.1-blueviolet.svg)
 

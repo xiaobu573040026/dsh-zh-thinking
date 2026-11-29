@@ -9,6 +9,14 @@
 - `expandMode: smart`（只展开判过语言/被重采样的思考）
 - 日语/韩语判定
 
+## [0.5.1] — 2026-11-29
+
+### Fixed
+- **修复客户端无法激活**：v0.5.0 的 `lib/client.js` 把 `styles` 写进了 `inject` 数组，但 `styles` 是宿主 Builtin（用 `require("styles")` 取），不是可注入 Service，导致 Cordis 一直等待这个不存在的依赖，界面永不激活并提示 `waiting for activation`。已将注入清单改回 `["slots"]`。
+
+### Changed
+- 配套测试 `test/client.test.mjs` 的 `inject` 断言同步改回 `["slots"]`；55 个测试全绿。
+
 ## [0.5.0] — 2026-11-29
 
 ### Added

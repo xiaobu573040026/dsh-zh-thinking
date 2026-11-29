@@ -88,7 +88,9 @@ function load(sandboxExtra = {}) {
 test("client: 导出 apply/inject，且 inject 声明 slots", () => {
   const { exportsObj } = load();
   assert.equal(typeof exportsObj.apply, "function");
-  assert.deepEqual([...exportsObj.inject], ["slots", "styles"]);
+  // styles 是 Builtin，不是可注入 Service；inject 必须只有 slots，
+  // 否则宿主会一直等待不存在的依赖 → "waiting for activation"（v0.5.1 修复）。
+  assert.deepEqual([...exportsObj.inject], ["slots"]);
 });
 
 test("client: apply() 注册 settings.section 面板 + settings.general.item 快捷开关", () => {
