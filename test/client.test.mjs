@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 客户端半的结构测试：不依赖浏览器，只验证
  *   ① 文件是合法的 ModuleLoader 入口；
  *   ② factory 能跑出 exports.apply/exports.inject；
@@ -79,6 +79,7 @@ function load(sandboxExtra = {}) {
   assert.ok(factory, "client.js 必须通过 window.__ModuleLoader__.load 注册");
   const exportsObj = factory((name) => {
     if (name === "react") return React;
+    if (name === "styles") return { insert() { return () => {}; } };
     throw new Error(`unexpected require("${name}")`);
   });
   return { exportsObj, sandbox, fetched, renders, listeners };
@@ -87,12 +88,13 @@ function load(sandboxExtra = {}) {
 test("client: 导出 apply/inject，且 inject 声明 slots", () => {
   const { exportsObj } = load();
   assert.equal(typeof exportsObj.apply, "function");
-  assert.deepEqual([...exportsObj.inject], ["slots"]);
+  assert.deepEqual([...exportsObj.inject], ["slots", "styles"]);
 });
 
-test("client: apply() 注册 settings.section 面板", () => {
+test("client: apply() 注册 settings.section 面板 + settings.general.item 快捷开关", () => {
   const { exportsObj } = load();
   const registered = [];
+  const injected = [];
   const ctx = {
     inject(services, fn) {
       assert.deepEqual([...services], ["slots"]);
@@ -100,7 +102,7 @@ test("client: apply() 注册 settings.section 面板", () => {
     },
     slots: {
       inject(name, fn) {
-        assert.equal(name, "settings.section");
+        injected.push(name);
         fn();
       },
       register(declaration, component) {
@@ -113,11 +115,16 @@ test("client: apply() 注册 settings.section 面板", () => {
     },
   };
   exportsObj.apply(ctx);
-  assert.equal(registered.length, 1);
-  assert.equal(registered[0].declaration.name, "settings.section");
-  assert.equal(registered[0].declaration.id, "zh-thinking");
-  assert.equal(typeof registered[0].declaration.label(), "string");
-  assert.ok(registered[0].declaration.label().length > 0);
+  assert.ok(injected.includes("settings.section"));
+  assert.ok(injected.includes("settings.general.item"));
+  const panel = registered.find((r) => r.declaration.id === "zh-thinking");
+  const quick = registered.find((r) => r.declaration.id === "zh-thinking-quick");
+  assert.ok(panel, "必须注册 zh-thinking 面板");
+  assert.equal(panel.declaration.name, "settings.section");
+  assert.equal(typeof panel.declaration.label(), "string");
+  assert.ok(panel.declaration.label().length > 0);
+  assert.ok(quick, "必须注册 zh-thinking-quick 快捷开关");
+  assert.equal(quick.declaration.name, "settings.general.item");
 });
 
 test("client: apply() 启动自动展开，先读 /config", async () => {

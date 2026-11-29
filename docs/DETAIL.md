@@ -1,6 +1,6 @@
 # dsh-zh-thinking · 详情
 
-**一句话**：在 `llm/stream` 上拦住思考的英文开头——整段丢弃、带硬指令重采样，只把中文思考送给你。附自动展开与中文思考面板。
+**一句话**：在 `llm/stream` 上拦住思考的英文开头——整段丢弃、带硬指令重采样，只把中文思考送给你。附自动展开、四标签中文思考控制台、斜杠命令与数据工具。（v0.5.0）
 
 ---
 
@@ -11,13 +11,15 @@
 
 本插件不依赖模型配合：**英文那一次尝试直接作废**，从流的第一段字符就开始判。
 
-## 三个部分
+## 五个部分（v0.5.0）
 
 | 部分 | 位置 | 作用 |
 | --- | --- | --- |
 | 闸门 | host `llm/stream` waterfall | 扣住 reasoning 开头 ≤ `probeChars` 干净字符 → 判 `cjk/latin/pending/exhausted` → `latin` 时 `iter.return()` 丢弃整次流并浅拷贝 options 重发（deep-frozen 不可原地改） → 只透传重采样结果 |
 | 自动展开 | client `MutationObserver` | 只点「以 思考/Thinking 起头」的折叠头；命中 DOM 摘要回传 `probe.jsonl` 以便按实测校准 |
-| 面板 | client `settings.section` | 拦截数 / 首句中文率 / 最终中文率 / 丢弃字符 / 英文开场 Top 榜 / 24 小时分布 / 三个开关 |
+| 控制台 | client `settings.section` + `settings.general.item` | 四标签（总览/设置/事件/工具）theme-token 界面：4 KPI + 24h/近7天分布 + 英文开场 Top + 按模型统计 + 实时冷却；常规设置页另有快捷开关 |
+| 判定解释 | `judge.explain()` + `POST /judge` | 对任意文本给出 verdict + 中文理由 + 动作，可在控制台"工具"标签里现场测试判定阈值 |
+| 命令与数据工具 | host `commands.register()` + 8 条 HTTP API | `/zh-thinking status|on|off` 免开界面切闸门；`/health` `/judge` `/export` `/clear` 支持体检、导出 JSON、归档清空事件 |
 
 ## 安全与成本
 
@@ -25,6 +27,8 @@
 - 熔断：连续 `breaker`(3) 次判死进 `cooldownMs`(10min) 冷却，期间不再丢弃重采样；
 - 中文首句零额外请求（仅开头判定延迟，毫秒级）；英文首句多一次请求，被丢弃那次 token 不进对话；
 - 只看开头，中途转英文不拦（刻意取舍）；
+- 模型返回**空思考块**（有 block-start 但无 reasoning-delta）v0.5.0 单列为 `empty-reasoning` 事件，不再混进 `inconclusive`；
+- 熔断状态（连续的判死次数/冷却剩余）从闭包装进 runtime，控制台与 `/health` 实时可读；
 - 不 import 任何 `@deepseek-ai/dsh-*`，全部依赖走宿主 loader。
 
 ## 实测（DSH 0.2.2-rc.5，`cn:deepseek-v4.1-flash`，max）
@@ -36,7 +40,7 @@ calls 180 / withReasoning 123 / ok 107 / ok-after-retry 1 / gave-up 0
 
 ## 配置
 
-`enabled` `prompt` `gate` `probeChars(64)` `minHan(3)` `maxAttempts(2)` `skipPurposes` `log` `stateDir` `autoExpand` `expandMode(all|live)` `breaker(3)` `cooldownMs(600000)`
+`enabled` `prompt` `gate` `command(true)` `probeChars(64)` `minHan(3)` `maxAttempts(2)` `skipPurposes` `log` `stateDir` `autoExpand` `expandMode(all|live)` `breaker(3)` `cooldownMs(600000)`
 
 面板保存值写 `<stateDir>/config.json`，优先级高于 `cordis.patch.yml`；除装配级开关外**下一次调用即生效**。
 
@@ -44,11 +48,12 @@ calls 180 / withReasoning 123 / ok 107 / ok-after-retry 1 / gave-up 0
 
 ```powershell
 dsh plugin --profile desktop add github:xiaobu573040026/dsh-zh-thinking
+/zh-thinking           # 会话内斜杠命令：status / on / off
 node bin/report.mjs --last 10
-npm test        # 39 个测试
+npm test        # 55 个测试
 ```
 
-`GET /zh-thinking/api/stats` · `GET /zh-thinking/api/events?limit=N` · `GET|POST /zh-thinking/api/config` · `POST /zh-thinking/api/probe`
+`GET /health` · `GET /stats` · `GET /events?limit=N` · `GET|POST /config` · `POST /probe` · `POST /judge` · `GET /export` · `POST /clear`（均以 `/zh-thinking/api` 为前缀）
 
 ## 适用
 

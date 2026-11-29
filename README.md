@@ -5,8 +5,8 @@
 > 另外附赠两件小事：**自动展开思考**（不用每次都点开）、**中文思考面板**（看模型今天乖不乖）。
 
 ![license](https://img.shields.io/badge/license-MIT-blue.svg)
-![version](https://img.shields.io/badge/version-0.3.0-green.svg)
-![tests](https://img.shields.io/badge/tests-39%20passing-brightgreen.svg)
+![version](https://img.shields.io/badge/version-0.5.0-green.svg)
+![tests](https://img.shields.io/badge/tests-55%20passing-brightgreen.svg)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.1-blueviolet.svg)
 
 ---
@@ -56,14 +56,15 @@ DeepSeek 系模型在 `reasoningEffort` 拉满时，思考（reasoning / CoT）�
 
 一句话原理：**模型自己决定不了要不要中文，那就让"英文的那一次"根本到不了你面前。**
 
-三个功能，一个插件：
+v0.5.0 起，五个功能，一个插件（界面全面重设计 + 功能扩展）：
 
 | 功能 | 侧面 | 一句话 |
 | --- | --- | --- |
 | 强制中文思考 | host | 扣住 reasoning 开头 ~64 字符判语言，英文就整段丢弃重采样 |
 | 自动展开思考 | client | MutationObserver 扫折叠头，自动点开；`all` / `live` 两档 |
-| 中文思考面板 | client | 设置页一页卡片：拦截数、中文率、英文开场 Top 榜、24 小时分布 |
+| 中文思考控制台 | client | **四标签页重设计**：总览 / 设置 / 事件 / 工具，theme-token 亮暗自适应 |
 | 熔断（成本保护） | host | 连续判死 N 次进冷却，冷却期内不再丢弃重采样，避免翻倍烧 token |
+| 斜杠命令 + 数据工具 | host/api | `/zh-thinking [status\|on\|off]` + 判定测试 / 事件导出 / 清空 |
 
 ---
 
@@ -76,7 +77,7 @@ DeepSeek 系模型在 `reasoningEffort` 拉满时，思考（reasoning / CoT）�
 | 宿主应用 | **DeepSeekRuntime（DSH）** 桌面版 / 自建 Web 托管（本项目配套的 [dsh-web-host](https://github.com/xiaobu573040026/dsh-web-host) 也可以） |
 | 实测版本 | **DSH `0.2.2-rc.5`**（2026-11-28，Windows 11 + Node 24.16，provider `workbuddy` / 模型 `cn:deepseek-v4.1-flash`，`reasoningEffort: max`） |
 | 声明支持 | `engines.dsh: >=0.2.2-rc.1 <0.3.0-0` —— 0.3.0 起加载器与 `llm/stream` 契约可能有破坏性变更，**未验证** |
-| 依赖的宿主能力 | `llm/stream` waterfall、`systemPrompt.section()` / `.context()`、`webServer.register()`、client `slots` 与 `styles.insert()` |
+| 依赖的宿主能力 | `llm/stream` waterfall、`systemPrompt.section()` / `.context()`、`webServer.register()`、`commands.register()`（可用则注册斜杠命令，失败不影响主功能）、client `slots` 与 `styles.insert()` |
 | Node | ≥ 20（实测 24.x） |
 | 平台 | Windows / macOS / Linux 均可（纯 JS，无原生模块）；**面板与自动展开**要有 Web 前端（桌面版与浏览器版都有） |
 | 不需要 | 不需要额外的模型 API、不需要联网授权、不需要改 DSH 安装目录 |
@@ -184,16 +185,18 @@ ctx.on("llm/stream", (options, next) => enforce(options, next))
 
 `expandMode: all` 历史+实时都展开；`live` 只展开正在生成的（不打扰回看）。
 
-### 3. 中文思考面板（client）
+### 3. 中文思考控制台（client，v0.5.0 重设计）
 
-设置页「中文思考」一页卡片，每 5 秒刷新：
+设置页「中文思考」**四个标签页**，每 5 秒刷新；全部用 DSH `--dsw-alias-*` 主题 token，亮色/暗色主题自动适配（再也不是写死的深色卡片）。
 
-- **拦下的英文思考** — `retry` + `gave-up` 次数；
-- **首句即中文 / 最终中文率** — 分母是"有 reasoning 的调用"，不算无 thinking 的调用；
-- **丢弃字符** — 那几次作废尝试浪费了多少字符；
-- **英文开场 Top 榜** — 模型最爱用哪两个词开头（`i need` / `let me` / `looking at`…），数据来自被丢弃样本的前两个 ASCII 词，做不了假；
-- **24 小时分布** — 柱高 = 调用量，颜色 = 那一小时的最终中文率（绿 100% / 黄 50%+ / 红更低）；
-- 开关：自动展开、展开范围、`gate`——**保存后下一次模型调用即生效，不用重启**（插件每秒最多重读一次 `config.json`）。
+| 标签 | 内容 |
+| --- | --- |
+| **总览** | 四张 KPI 卡（拦下的英文 / 首句即中文率 / 最终中文率 / 丢弃字符）+ **24 小时分布** + **近 7 天趋势**两张柱状图（柱高=调用量，色=中文率：绿 100% / 黄 ≥50% / 红更低）+ 英文开场 Top 榜 + **按模型统计**（provider/model 分组的调用数与中文率） |
+| **设置** | 可折叠分组：强制闸门（gate / prompt / command）、自动展开（开关 + all/live 范围）、判定参数（probeChars / minHan / maxAttempts）、熔断与日志（breaker / cooldownMs 秒 / 实时连续判死与冷却剩余 / log）——**保存后下一次模型调用即生效，不用重启** |
+| **事件** | 最近 30 条关键事件（重采样 / 熔断 / 成功 / 异常），按类型着色，带时间与样本 |
+| **工具** | **判定测试**（粘一段文本看 verdict + 理由，零模型调用）、**导出全部事件 JSON**、**清空事件日志**（二次确认，自动归档） |
+
+另外在「设置 → 常规」里加了一行**快捷开关**，不必进二级页就能开关闸门。所有开关保存后下一次调用即生效（插件每秒最多重读一次 `config.json`）。
 
 ### 4. 熔断
 
@@ -254,6 +257,7 @@ dsh plugin --profile desktop add file:D:/Repos/dsh-zh-thinking
 | `expandMode` | `all` | `all` 历史+实时 / `live` 只展开正在生成的 |
 | `breaker` | `3` | 连续判死几次后进冷却 |
 | `cooldownMs` | `600000` | 冷却时长（10 分钟） |
+| `command` | `true` | 注册 `/zh-thinking [status\|on\|off]` 斜杠命令 |
 
 > 面板里改的 `gate` / `autoExpand` / `expandMode` / 判据参数**下一次模型调用即生效**；
 > `enabled`、`prompt`、`stateDir` 这类装配级开关需要重启。
@@ -264,16 +268,21 @@ dsh plugin --profile desktop add file:D:/Repos/dsh-zh-thinking
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/zh-thinking/api/stats` | `{ok, version, stateDir, config, stats}` |
+| GET | `/zh-thinking/api/stats` | `{ok, version, stateDir, config, runtime, stats}`（v0.5.0 加实时熔断 `runtime`） |
 | GET | `/zh-thinking/api/events?limit=N` | 最近 N 条事件（1..200） |
 | GET/POST | `/zh-thinking/api/config` | 读/写配置（POST 只接受白名单键） |
 | POST | `/zh-thinking/api/probe` | 客户端上报 DOM 摘要，追加 `probe.jsonl` |
+| GET | `/zh-thinking/api/health` | 健康检查：版本、stateDir、runtime、闸门状态（v0.5.0 新增） |
+| POST | `/zh-thinking/api/judge` | `{text}` → verdict + 解释 + 计数（v0.5.0 新增，零模型调用） |
+| GET | `/zh-thinking/api/export` | 下载全部事件的 JSON（v0.5.0 新增） |
+| POST | `/zh-thinking/api/clear` | `{confirm:true}` 归档并清空事件日志（v0.5.0 新增） |
 
-跨站 `Origin` 一律 403（`sameOrigin` 检查）；`probe.jsonl` 超过 2MB 自动轮转成 `.1`。
+跨站 `Origin` 一律 403（`sameOrigin` 检查）；`probe.jsonl` 超过 2MB 自动轮转成 `.1`。`/clear` 不带 `confirm:true` 返回 400，清空前自动归档为 `events.clear-<时间戳>.jsonl`。
 
 ```powershell
-# 最容易的验证方式：浏览器直接打开
+# 最容易的验证方式：浏览器直接打开（v0.5.0 可试 /health 与 /export）
 # http://127.0.0.1:<你的 DSH 端口>/zh-thinking/api/stats
+# http://127.0.0.1:<你的 DSH 端口>/zh-thinking/api/health
 ```
 
 ---
@@ -282,7 +291,7 @@ dsh plugin --profile desktop add file:D:/Repos/dsh-zh-thinking
 
 ```powershell
 cd <插件目录>
-npm test                          # 39 个测试：判定 / 闸门 / 配置优先级 / 统计 / API / 客户端结构
+npm test                          # 55 个测试：判定 / 闸门 / 配置优先级 / 统计 / API / 客户端结构 / v0.5 新功能
 node bin/report.mjs --last 10     # 真实运行统计：重采样率、最终中文率、丢弃字符、Top 榜
 ```
 
@@ -296,6 +305,7 @@ node bin/report.mjs --last 10     # 真实运行统计：重采样率、最终�
 | `gave-up` | 重采样后仍英文，fail-open 放行（不吞回答） |
 | `no-reasoning` | 该路由没有 reasoning，插件不介入 |
 | `inconclusive` | 有 reasoning 但判不出（开头是代码/路径），保守放行 |
+| `empty-reasoning` | 有 reasoning 块但内容为空（模型返回空思考，v0.5.0 单列，避免混进 inconclusive） |
 | `cooldown` | 熔断生效，本轮不重采样 |
 
 客户端侧看 `probe.jsonl`：有 `survey` 没有 `expand`，说明折叠头选择器没匹配上（把 survey 内容贴出来即可校准）。
@@ -363,18 +373,19 @@ retries=1  discardedChars=125
 ```
 dsh-zh-thinking/
 ├── lib/
-│   ├── index.js        # 插件主体：提示词小节 + llm/stream 闸门 + 事件日志 + API 挂载
-│   ├── judge.js        # 纯函数语言判定（剥代码/路径/URL 后数汉字与英文词）
-│   ├── api.js          # /zh-thinking/api/* 四条路由（stats/events/config/probe）
-│   ├── stats.js        # 事件聚合（中文率、Top 开场词、24 小时分布）
-│   └── client.js       # 客户端半：自动展开 + 设置页面板（ModuleLoader 形态，无 JSX）
+│   ├── index.js        # 插件主体：提示词小节 + llm/stream 闸门 + 事件日志 + API 挂载 + /zh-thinking 命令
+│   ├── judge.js        # 纯函数语言判定（剥代码/路径/URL 后数汉字与英文词）+ explain() 判定解释
+│   ├── api.js          # /zh-thinking/api/* 八条路由（stats/events/config/probe/health/judge/export/clear）
+│   ├── stats.js        # 事件聚合（中文率、Top 开场词、24h、7日、按模型、recent、配置快照）
+│   └── client.js       # 客户端半：自动展开 + 四标签控制台（theme-token 样式，ModuleLoader 形态，无 JSX）
 ├── bin/
 │   └── report.mjs      # 命令行统计
 ├── test/
-│   ├── gate.test.mjs   # 闸门行为 + 判定语义（14 个用例，含熔断）
+│   ├── gate.test.mjs   # 闸门行为 + 判定语义（含熔断）
 │   ├── stats.test.mjs  # 聚合与 API
 │   ├── config.test.mjs # 配置优先级与夹紧
-│   └── client.test.mjs # 客户端入口/渲染/判定回归（钉住真实 DOM 采样）
+│   ├── client.test.mjs # 客户端入口/渲染/判定回归（钉住真实 DOM 采样）
+│   └── v050.test.mjs   # v0.5.0 新功能：explain / 新统计字段 / 4 条新 API / 斜杠命令
 ├── docs/
 │   ├── DETAIL.md       # 插件市场详情页文案
 │   ├── xiaohongshu.md  # 小红书风格介绍（长/短两版）
@@ -391,7 +402,7 @@ dsh-zh-thinking/
 ## 开发
 
 ```powershell
-npm test          # 39 个测试，纯 node:test，无第三方依赖
+npm test          # 55 个测试，纯 node:test，无第三方依赖
 npm run check     # 六个入口文件的语法检查
 npm run report    # 真实运行统计
 ```
@@ -402,9 +413,11 @@ npm run report    # 真实运行统计
 
 ## Roadmap
 
-- [ ] 面板里直接看"被丢弃样本"的原文（现在只存前两个英文词，存全文有隐私顾虑，考虑开关）
+- [x] 按 provider/model 分组统计（v0.5.0 已实现 `byModel`）
+- [x] 事件导出 / 清空 / 判定测试工具（v0.5.0 已实现 `/export` `/clear` `/judge`）
+- [x] 界面主题自适应（v0.5.0 改用 `--dsw-alias-*` token，亮暗通吃）
+- [ ] 面板里直接看"被丢弃样本"的原文（现在存 `firstSample`≤160 字符，存全文有隐私顾虑，考虑开关）
 - [ ] `expandMode: smart`——只展开"判过语言/被重采样"的那些思考
-- [ ] 按 provider/model 分组统计（现在是全局）
 - [ ] 多语言判定：日语/韩语（`judge.js` 已经是纯函数，扩展成本低）
 
 ---

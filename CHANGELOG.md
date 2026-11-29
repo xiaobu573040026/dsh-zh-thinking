@@ -7,8 +7,22 @@
 ### Planned
 - 面板里看被丢弃样本的原文（需先解决隐私取舍）
 - `expandMode: smart`（只展开判过语言/被重采样的思考）
-- 按 provider/model 分组统计
 - 日语/韩语判定
+
+## [0.5.0] — 2026-11-29
+
+### Added
+- **界面重设计**：设置页面板改为四标签（总览 / 设置 / 事件 / 工具）控制台，全部采用宿主 `--dsw-alias-*` 主题 token，亮暗自适应；新增 `settings.general.item` 常规设置快捷开关（`/zh-thinking` 闸门一键切）。
+- **7 日趋势与按模型统计**：`stats.js` 新增 `daily[7]`、`byModel`（按 provider/model 分组的中文率与丢弃字符）；概览页 24 小时分布与 7 日趋势并排展示。
+- **判定解释 `judge.explain()` + `POST /judge`**：对任意文本给出 verdict、中文理由、建议动作与四个计数，可在控制台"工具"标签现场测试阈值。
+- **斜杠命令 `/zh-thinking`**：`status` / `on` / `off` 免开界面查看闸门状态与实时冷却、切换闸门；由 `command` 配置键控制（默认 true）。
+- **数据工具 API**：`GET /export`（导出全部事件 JSON）、`POST /clear`（需 `confirm:true`，归档后清空）、`GET /health`（版本 / 状态目录 / 实时熔断状态）。
+
+### Changed
+- **空思考块单列**：模型返回 reasoning 起始块但无任何 delta 时，事件记为 `empty-reasoning`（旧日志里的 `inconclusive` + 空样本兼容归入），不再混入 `inconclusive`。
+- **熔断状态外置**：连续的判死次数与冷却截止时间从闭包移入 runtime，`/stats`、`/health` 与控制台实时可读。
+- 事件日志因模型/路由原因出现大量空思考块时，统计口径不再被 `inconclusive` 污染。
+- 测试从 39 增至 55（新增 explain、stats 新字段、4 条新 API、斜杠命令共 16 项）。
 
 ## [0.4.1] — 2026-11-27
 

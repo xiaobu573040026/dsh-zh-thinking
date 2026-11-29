@@ -112,7 +112,7 @@ test("parseEvents: 坏行被跳过，好行保留", () => {
   assert.equal(events[0].kind, "ok");
 });
 
-test("mountApi: 注册 4 条路由并返回聚合统计", async () => {
+test("mountApi: 注册 8 条路由并返回聚合统计", async () => {
   const stateDir = tmpState();
   fs.writeFileSync(
     path.join(stateDir, "events.jsonl"),
@@ -128,7 +128,7 @@ test("mountApi: 注册 4 条路由并返回聚合统计", async () => {
 
   const server = fakeWebServer();
   const dispose = mountApi(server, { stateDir, version: "0.2.0" });
-  assert.equal(server.routes.size, 4);
+  assert.equal(server.routes.size, 8);
 
   const res = await call(server, "/stats");
   assert.equal(res.status, 200);
