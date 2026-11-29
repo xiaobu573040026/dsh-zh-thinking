@@ -177,13 +177,17 @@ if (tagExists) {
 // 凭据优先级（A-085/A-DSH17/A-DSH19）：GH_TOKEN > work/tools/.secrets/token.json（设备码）> GCM。
 // 本机 GCM 的 github.com 条目会静默丢失，push 报 "could not read Username"，所以必须有显式 token 兜底。
 function deviceToken() {
-  try {
-    const p = path.join(ROOT, "..", "tools", ".secrets", "token.json");
-    const j = JSON.parse(fs.readFileSync(p, "utf8"));
-    return j.token || j.access_token || "";
-  } catch {
-    return "";
+  // 从 ROOT 向上逐级查找 tools/.secrets/token.json（不同脚本 ROOT 深度不同）。
+  let dir = ROOT;
+  for (let i = 0; i < 6; i += 1) {
+    const p = path.join(dir, "tools", ".secrets", "token.json");
+    try {
+      const j = JSON.parse(fs.readFileSync(p, "utf8"));
+      if (j.token || j.access_token) return j.token || j.access_token;
+    } catch { /* 继续向上找 */ }
+    dir = path.dirname(dir);
   }
+  return "";
 }
 const pushToken = process.env.GH_TOKEN || deviceToken();
 // 一次性凭据 helper：token 只经环境变量传入，不写进 .git/config 或 remote URL。
