@@ -16,6 +16,8 @@ desktop.ini
 .tmp/
 coverage/
 *.tgz
+CON
+CON.*
 
 # 发布产物（zip 只在 GitHub Release 里，不进仓库）
 releases/

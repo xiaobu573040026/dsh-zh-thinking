@@ -174,13 +174,31 @@ if (tagExists) {
   log(`已打标 ${tag}`);
 }
 
+// 凭据优先级（A-085/A-DSH17/A-DSH19）：GH_TOKEN > work/tools/.secrets/token.json（设备码）> GCM。
+// 本机 GCM 的 github.com 条目会静默丢失，push 报 "could not read Username"，所以必须有显式 token 兜底。
+function deviceToken() {
+  try {
+    const p = path.join(ROOT, "..", "tools", ".secrets", "token.json");
+    const j = JSON.parse(fs.readFileSync(p, "utf8"));
+    return j.token || j.access_token || "";
+  } catch {
+    return "";
+  }
+}
+const pushToken = process.env.GH_TOKEN || deviceToken();
+// 一次性凭据 helper：token 只经环境变量传入，不写进 .git/config 或 remote URL。
+const credArgs = pushToken
+  ? ["-c", 'credential.helper=!f(){ echo username=x-access-token; echo password="$GH_TOKEN"; };f']
+  : [];
+const pushEnv = pushToken ? { ...process.env, GH_TOKEN: pushToken } : process.env;
+
 // ── 7. 推送（HTTP/1.1 + 重试） ────────────────────────────────────────────
 if (!skipPush) {
-  const pushArgs = ["-c", "http.version=HTTP/1.1", "-c", "http.postBuffer=524288000", "-c", "http.sslBackend=schannel", "push", "origin", "HEAD:main", tag];
+  const pushArgs = [...credArgs, "-c", "http.version=HTTP/1.1", "-c", "http.postBuffer=524288000", "-c", "http.sslBackend=schannel", "push", "origin", "HEAD:main", tag];
   let pushed = false;
   for (let attempt = 1; attempt <= 5; attempt += 1) {
     try {
-      run("git", pushArgs, { stdio: ["ignore", "pipe", "inherit"] });
+      run("git", pushArgs, { stdio: ["ignore", "pipe", "inherit"], env: pushEnv });
       pushed = true;
       break;
     } catch (e) {
@@ -209,22 +227,44 @@ function gcmToken() {
 }
 const repoUrl = (pkg.repository && (pkg.repository.url || pkg.repository)) || "";
 const m = /github\.com[/:]([^/]+)\/([^/.]+)/.exec(repoUrl);
-const token = skipPush ? "" : gcmToken();
+
+const token = pushToken || (skipPush ? "" : gcmToken());
 let releaseUrl = null;
 let assetUrl = null;
 if (m && token) {
   const [, owner, repo] = m;
   const H = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "User-Agent": "release-script", "Content-Type": "application/json; charset=utf-8" };
-  const create = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases`, {
-    method: "POST",
-    headers: H,
-    body: JSON.stringify({ tag_name: tag, target_commitish: "main", name: `${tag} — ${notes}`, body: `- ${notes}\n\n完整变更见 [CHANGELOG.md](https://github.com/${owner}/${repo}/blob/main/CHANGELOG.md)。`, draft: false, prerelease: false }),
-    signal: AbortSignal.timeout(20000),
-  });
-  if (!create.ok) throw new Error(`创建 Release 失败：${create.status} ${await create.text()}`);
-  const rel = await create.json();
-  releaseUrl = rel.html_url;
-  log(`Release 已创建：${releaseUrl}`);
+  const api = `https://api.github.com/repos/${owner}/${repo}`;
+  // 幂等（A-DSH17）：重跑时复用已存在的 Release，避免 422。
+  const existing = await fetch(`${api}/releases/tags/${tag}`, { headers: H, signal: AbortSignal.timeout(20000) });
+  let rel;
+  if (existing.ok) {
+    rel = await existing.json();
+    releaseUrl = rel.html_url;
+    log(`Release 已存在，复用：${releaseUrl}`);
+  } else {
+    const create = await fetch(`${api}/releases`, {
+      method: "POST",
+      headers: H,
+      body: JSON.stringify({ tag_name: tag, target_commitish: "main", name: `${tag} — ${notes}`, body: `- ${notes}\n\n完整变更见 [CHANGELOG.md](https://github.com/${owner}/${repo}/blob/main/CHANGELOG.md)。`, draft: false, prerelease: false }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!create.ok) throw new Error(`创建 Release 失败：${create.status} ${await create.text()}`);
+    rel = await create.json();
+    releaseUrl = rel.html_url;
+    log(`Release 已创建：${releaseUrl}`);
+  }
+
+  // 删同名旧资产，避免重跑时资产重复。
+  const oldAssets = await fetch(`${api}/releases/${rel.id}/assets`, { headers: H, signal: AbortSignal.timeout(20000) });
+  if (oldAssets.ok) {
+    for (const a of await oldAssets.json()) {
+      if (a.name === zipName) {
+        await fetch(`${api}/releases/assets/${a.id}`, { method: "DELETE", headers: H, signal: AbortSignal.timeout(20000) });
+        log(`已删除同名旧资产 ${a.name}`);
+      }
+    }
+  }
 
   const upload = await fetch(`https://uploads.github.com/repos/${owner}/${repo}/releases/${rel.id}/assets?name=${encodeURIComponent(zipName)}`, {
     method: "POST",
@@ -243,7 +283,7 @@ if (m && token) {
 // ── 9. 快照分支 ───────────────────────────────────────────────────────────
 try {
   run("git", ["branch", "-f", `release/${version}`, tag]);
-  run("git", ["-c", "http.version=HTTP/1.1", "push", "origin", `release/${version}`]);
+  run("git", [...credArgs, "-c", "http.version=HTTP/1.1", "-c", "http.postBuffer=524288000", "-c", "http.sslBackend=schannel", "push", "origin", `release/${version}`], { env: pushEnv });
   log(`快照分支 release/${version} 已推送`);
 } catch (e) {
   console.log(`  快照分支推送失败（不影响发布）：${String(e.stderr || e.message).split("\n")[0]}`);
