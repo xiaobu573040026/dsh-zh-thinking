@@ -23,7 +23,7 @@ cd <这个目录>
 ## 1. 本地自检
 
 ```powershell
-npm test        # 55 个测试必须全绿（v0.5.0）
+npm test        # 63 个测试必须全绿（v0.6.0）
 npm run check   # 六个入口文件语法
 ```
 

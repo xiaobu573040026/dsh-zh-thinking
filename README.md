@@ -5,8 +5,8 @@
 > 另外附赠两件小事：**自动展开思考**（不用每次都点开）、**中文思考面板**（看模型今天乖不乖）。
 
 ![license](https://img.shields.io/badge/license-MIT-blue.svg)
-![version](https://img.shields.io/badge/version-0.5.1-green.svg)
-![tests](https://img.shields.io/badge/tests-55%20passing-brightgreen.svg)
+![version](https://img.shields.io/badge/version-0.6.0-green.svg)
+![tests](https://img.shields.io/badge/tests-63%20passing-brightgreen.svg)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.1-blueviolet.svg)
 
 ---
@@ -56,12 +56,12 @@ DeepSeek 系模型在 `reasoningEffort` 拉满时，思考（reasoning / CoT）�
 
 一句话原理：**模型自己决定不了要不要中文，那就让"英文的那一次"根本到不了你面前。**
 
-v0.5.0 起，五个功能，一个插件（界面全面重设计 + 功能扩展）：
+v0.6.0，五个功能，一个插件（界面重设计 + 功能扩展 + 丝滑自动展开）：
 
 | 功能 | 侧面 | 一句话 |
 | --- | --- | --- |
 | 强制中文思考 | host | 扣住 reasoning 开头 ~64 字符判语言，英文就整段丢弃重采样 |
-| 自动展开思考 | client | MutationObserver 扫折叠头，自动点开；`all` / `live` 两档 |
+| 自动展开思考 | client | v0.6.0 增量状态机：rAF 实时展开、完成收起、图标不跳；`auto` / `all` / `live` / `off` 四档 |
 | 中文思考控制台 | client | **四标签页重设计**：总览 / 设置 / 事件 / 工具，theme-token 亮暗自适应 |
 | 熔断（成本保护） | host | 连续判死 N 次进冷却，冷却期内不再丢弃重采样，避免翻倍烧 token |
 | 斜杠命令 + 数据工具 | host/api | `/zh-thinking [status\|on\|off]` + 判定测试 / 事件导出 / 清空 |
@@ -176,14 +176,24 @@ ctx.on("llm/stream", (options, next) => enforce(options, next))
 
 ### 2. 自动展开思考（client）
 
-宿主**没有**暴露 reasoning 的折叠状态（client 服务里只有 layout/locale/sessions/slots/theme/timer/...，没有任何"展开/收起"API），所以客户端半用最小侵入方式：
+宿主**没有**暴露 reasoning 的折叠状态（client 服务里只有 layout/locale/sessions/slots/theme/timer/...，没有任何"展开/收起"API），所以客户端半用最小侵入方式读折叠头 DOM。v0.6.0 把"每 120ms 全页扫一遍"换成了一套**增量状态机**，借鉴 Cursor 的 `ReasoningRow`、nexus-ui 的 `Reasoning` 与 opencode 的 `auto` 模式：
 
-- 扫 `[aria-expanded="false"]` 与 `details:not([open])`；
-- 只对**折叠头文本以** `思考 / 深度思考 / 思维 / 推理 / Thinking / Reasoning` **开头**的节点点开（避免误伤会话标题、分组标题）；
-- 每轮最多处理 12 个候选，`MutationObserver` 120ms 合流，不抢主线程；
-- 每次命中都把 DOM 摘要 `POST /zh-thinking/api/probe` 写进 `probe.jsonl`——**选择器按实测校准，不靠猜**。宿主改 UI 后把 `probe.jsonl` 贴给开发者即可修。
+- **增量接管**：`MutationObserver` 只在子节点新增 / 文本变化时入队，`requestAnimationFrame` 合帧处理（约 16ms 级），不再 120ms 全页扫描——打开对话几乎是"思考一出现就展开"，不会再等好几秒；
+- **流式判定**：宿主没给流式事件，用"折叠头文本是否还在变化"推断——`ACTIVE_WINDOW_MS=1800` 内有变化视为"正在思考"→ 展开；文本稳定超过该窗口视为"思考完成"；
+- **完成收起**：`auto` 模式下思考完成后延迟 `SETTLE_GRACE_MS=320` 自动收起成一行摘要，**已完成的历史轮次不再强行展开**，回看不被打扰；
+- **图标不跳**：同一节点的 click 有 `CLICK_COOLDOWN_MS=260` 冷却、最多 `MAX_RETRY_CLICK=4` 次补点（被 React 回退时），我们自己的 click 记入 `programmatic` 集合，和用户点击区分；
+- **用户覆盖优先**：用户手动收起过的块记 `userClosed`，之后不再自动展开；用户正在手动操作（`userClickAt`）时自动展开让路；
+- **前缀锚定**：只对折叠头文本以 `思考 / 深度思考 / 思维 / 推理 / Thinking / Reasoning` **开头**的节点动手（避免误伤会话标题、分组标题）；
+- **可观测**：每次命中 `POST /zh-thinking/api/probe` 写进 `probe.jsonl`，选择器按实测校准不靠猜；宿主改 UI 后贴 `probe.jsonl` 给开发者即可修。
 
-`expandMode: all` 历史+实时都展开；`live` 只展开正在生成的（不打扰回看）。
+`expandMode`（**默认 `auto`**）：
+
+| 值 | 行为 |
+| --- | --- |
+| `auto` | 流式展开、完成收起，用户手动优先（推荐，v0.6.0 默认） |
+| `all` | 历史+实时都保持展开（v0.5.x 旧行为，向后兼容） |
+| `live` | 只展开当前正在生成的最后一个思考块 |
+| `off` | 完全不自动展开 |
 
 ### 3. 中文思考控制台（client，v0.5.0 重设计）
 
@@ -192,7 +202,7 @@ ctx.on("llm/stream", (options, next) => enforce(options, next))
 | 标签 | 内容 |
 | --- | --- |
 | **总览** | 四张 KPI 卡（拦下的英文 / 首句即中文率 / 最终中文率 / 丢弃字符）+ **24 小时分布** + **近 7 天趋势**两张柱状图（柱高=调用量，色=中文率：绿 100% / 黄 ≥50% / 红更低）+ 英文开场 Top 榜 + **按模型统计**（provider/model 分组的调用数与中文率） |
-| **设置** | 可折叠分组：强制闸门（gate / prompt / command）、自动展开（开关 + all/live 范围）、判定参数（probeChars / minHan / maxAttempts）、熔断与日志（breaker / cooldownMs 秒 / 实时连续判死与冷却剩余 / log）——**保存后下一次模型调用即生效，不用重启** |
+| **设置** | 可折叠分组：强制闸门（gate / prompt / command）、自动展开（开关 + auto/all/live/off 四模式）、判定参数（probeChars / minHan / maxAttempts）、熔断与日志（breaker / cooldownMs 秒 / 实时连续判死与冷却剩余 / log）——**保存后下一次模型调用即生效，不用重启** |
 | **事件** | 最近 30 条关键事件（重采样 / 熔断 / 成功 / 异常），按类型着色，带时间与样本 |
 | **工具** | **判定测试**（粘一段文本看 verdict + 理由，零模型调用）、**导出全部事件 JSON**、**清空事件日志**（二次确认，自动归档） |
 
@@ -254,7 +264,7 @@ dsh plugin --profile desktop add file:D:/Repos/dsh-zh-thinking
 | `log` | `true` | 事件写 `<stateDir>/events.jsonl` |
 | `stateDir` | `<包目录>/.state` | 状态目录；`DSH_ZH_THINKING_STATE` 可覆盖 |
 | `autoExpand` | `true` | 客户端自动展开思考 |
-| `expandMode` | `all` | `all` 历史+实时 / `live` 只展开正在生成的 |
+| `expandMode` | `auto` | `auto` 流式展开/完成收起（默认）/ `all` 历史+实时 / `live` 仅最新 / `off` 关闭 |
 | `breaker` | `3` | 连续判死几次后进冷却 |
 | `cooldownMs` | `600000` | 冷却时长（10 分钟） |
 | `command` | `true` | 注册 `/zh-thinking [status\|on\|off]` 斜杠命令 |
@@ -291,7 +301,7 @@ dsh plugin --profile desktop add file:D:/Repos/dsh-zh-thinking
 
 ```powershell
 cd <插件目录>
-npm test                          # 55 个测试：判定 / 闸门 / 配置优先级 / 统计 / API / 客户端结构 / v0.5 新功能
+npm test                          # 63 个测试：判定 / 闸门 / 配置优先级 / 统计 / API / 客户端结构 / v0.5 新功能 / v0.6.0 自动展开状态机
 node bin/report.mjs --last 10     # 真实运行统计：重采样率、最终中文率、丢弃字符、Top 榜
 ```
 
@@ -385,7 +395,8 @@ dsh-zh-thinking/
 │   ├── stats.test.mjs  # 聚合与 API
 │   ├── config.test.mjs # 配置优先级与夹紧
 │   ├── client.test.mjs # 客户端入口/渲染/判定回归（钉住真实 DOM 采样）
-│   └── v050.test.mjs   # v0.5.0 新功能：explain / 新统计字段 / 4 条新 API / 斜杠命令
+│   ├── v050.test.mjs   # v0.5.0 新功能：explain / 新统计字段 / 4 条新 API / 斜杠命令
+│   └── autexpand-v060.test.mjs  # v0.6.0 自动展开状态机：增量展开/冷却/用户收起/完成收起
 ├── docs/
 │   ├── DETAIL.md       # 插件市场详情页文案
 │   ├── xiaohongshu.md  # 小红书风格介绍（长/短两版）
@@ -402,7 +413,7 @@ dsh-zh-thinking/
 ## 开发
 
 ```powershell
-npm test          # 55 个测试，纯 node:test，无第三方依赖
+npm test          # 63 个测试，纯 node:test，无第三方依赖
 npm run check     # 六个入口文件的语法检查
 npm run report    # 真实运行统计
 ```
@@ -417,7 +428,7 @@ npm run report    # 真实运行统计
 - [x] 事件导出 / 清空 / 判定测试工具（v0.5.0 已实现 `/export` `/clear` `/judge`）
 - [x] 界面主题自适应（v0.5.0 改用 `--dsw-alias-*` token，亮暗通吃）
 - [ ] 面板里直接看"被丢弃样本"的原文（现在存 `firstSample`≤160 字符，存全文有隐私顾虑，考虑开关）
-- [ ] `expandMode: smart`——只展开"判过语言/被重采样"的那些思考
+- [x] `expandMode: smart` 的替代方案——v0.6.0 的 `auto` 已用增量状态机实现"流式展开/完成收起/用户覆盖优先"
 - [ ] 多语言判定：日语/韩语（`judge.js` 已经是纯函数，扩展成本低）
 
 ---

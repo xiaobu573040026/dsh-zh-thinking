@@ -6,8 +6,20 @@
 
 ### Planned
 - 面板里看被丢弃样本的原文（需先解决隐私取舍）
-- `expandMode: smart`（只展开判过语言/被重采样的思考）
 - 日语/韩语判定
+
+## [0.6.0] — 2026-12-01
+
+### Added
+- **自动展开增量状态机（v0.6.0）**：借鉴 Cursor `ReasoningRow` / nexus-ui `Reasoning` / opencode `auto` 模式，把"每 120ms 全页扫描"换成 `MutationObserver` 入队 + `requestAnimationFrame` 合帧处理（约 16ms 级），打开对话思考一出现就展开，不再等几秒~十几秒。
+- **流式展开 + 完成自动收起**：用折叠头文本是否变化推断流式状态（`ACTIVE_WINDOW_MS=1800`），思考中展开、稳定后延迟 `SETTLE_GRACE_MS=320` 收起成一行；`auto` 模式下已完成的历史轮次不再强行展开，回看不被打扰。
+- **图标不跳**：同节点 click 有 `CLICK_COOLDOWN_MS=260` 冷却 + 最多 `MAX_RETRY_CLICK=4` 次补点；自己发起的 click 记入 programmatic 集合与用户点击区分，避免 React 回退导致的 toggle 抖动。
+- **用户覆盖优先**：用户手动收起过的块记 `userClosed`，之后不再自动展开；`userClickAt` 400ms 内自动展开让路。
+- **`expandMode` 四模式**：默认由 `all` 改为 `auto`；新增 `off`（完全不自动展开）。`test/autexpand-v060.test.mjs` 8 项覆盖增量展开/冷却/用户收起/完成收起/前缀判定。
+
+### Changed
+- `DEFAULTS.expandMode` 与 `cordis.patch.yml` 默认值 `all`→`auto`；控制台设置项增加 `auto` / `off` 两档。
+- 全量测试 55→63 个，全绿。
 
 ## [0.5.1] — 2026-11-29
 

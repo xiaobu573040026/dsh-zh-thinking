@@ -1,6 +1,6 @@
 {
   "name": "dsh-zh-thinking",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Force the model to reason in Chinese on DeepSeekRuntime (DSH). Samples the first reasoning characters at the llm/stream waterfall and discards + re-samples any attempt that opens in English — prompt injection alone does not hold. Also auto-expands reasoning in the web UI and ships a thinking-language dashboard.",
   "type": "module",
   "main": "lib/index.js",

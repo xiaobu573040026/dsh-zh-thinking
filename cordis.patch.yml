@@ -24,7 +24,7 @@
         # ---- 客户端：自动展开思考 + 面板 ----
         # 面板里改的值存在 <stateDir>/config.json，优先级高于这里的默认值。
         autoExpand: true
-        expandMode: all        # all（历史+实时）| live（只展开正在生成的）
+        expandMode: auto       # auto（流式展开/完成收起）| all（历史+实时）| live（仅最新）| off
 
         # ---- 成本保护 ----
         breaker: 3             # 连续判死几次后进冷却
