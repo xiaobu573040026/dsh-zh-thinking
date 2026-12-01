@@ -93,7 +93,7 @@ test("client: 导出 apply/inject，且 inject 声明 slots", () => {
   assert.deepEqual([...exportsObj.inject], ["slots"]);
 });
 
-test("client: apply() 注册 settings.section 面板 + settings.general.item 快捷开关", () => {
+test("client: apply() 注册 settings.section 面板", () => {
   const { exportsObj } = load();
   const registered = [];
   const injected = [];
@@ -118,15 +118,19 @@ test("client: apply() 注册 settings.section 面板 + settings.general.item 快
   };
   exportsObj.apply(ctx);
   assert.ok(injected.includes("settings.section"));
-  assert.ok(injected.includes("settings.general.item"));
+  // v0.7.1：通用设置里的快捷开关已移除（与设置页"强制闸门"重复），不再注册 settings.general.item
+  assert.equal(injected.includes("settings.general.item"), false);
+  assert.equal(injected.length, 1, "只注册 settings.section 一个槽");
   const panel = registered.find((r) => r.declaration.id === "zh-thinking");
-  const quick = registered.find((r) => r.declaration.id === "zh-thinking-quick");
   assert.ok(panel, "必须注册 zh-thinking 面板");
   assert.equal(panel.declaration.name, "settings.section");
   assert.equal(typeof panel.declaration.label(), "string");
   assert.ok(panel.declaration.label().length > 0);
-  assert.ok(quick, "必须注册 zh-thinking-quick 快捷开关");
-  assert.equal(quick.declaration.name, "settings.general.item");
+  assert.equal(
+    registered.some((r) => r.declaration.id === "zh-thinking-quick"),
+    false,
+    "不得残留 zh-thinking-quick 快捷开关",
+  );
 });
 
 test("client: apply() 启动自动展开，先读 /config", async () => {

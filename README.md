@@ -5,7 +5,7 @@
 > 另外附赠两件小事：**自动展开思考**（不用每次都点开）、**中文思考面板**（看模型今天乖不乖）。
 
 ![license](https://img.shields.io/badge/license-MIT-blue.svg)
-![version](https://img.shields.io/badge/version-0.7.0-green.svg)
+![version](https://img.shields.io/badge/version-0.7.1-green.svg)
 ![tests](https://img.shields.io/badge/tests-68%20passing-brightgreen.svg)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.1-blueviolet.svg)
 
@@ -206,7 +206,7 @@ ctx.on("llm/stream", (options, next) => enforce(options, next))
 | **事件** | 最近 30 条关键事件（重采样 / 熔断 / 成功 / 异常），按类型着色，带时间与样本 |
 | **工具** | **判定测试**（粘一段文本看 verdict + 理由，零模型调用）、**导出全部事件 JSON**、**清空事件日志**（二次确认，自动归档） |
 
-另外在「设置 → 常规」里加了一行**快捷开关**，不必进二级页就能开关闸门。所有开关保存后下一次调用即生效（插件每秒最多重读一次 `config.json`）。
+管理面板里的开关控件与 DSH 原生设置样式一致（无描边胶囊开关按钮，`role="switch"`）。所有开关保存后下一次调用即生效（插件每秒最多重读一次 `config.json`）。
 
 ### 4. 熔断
 
