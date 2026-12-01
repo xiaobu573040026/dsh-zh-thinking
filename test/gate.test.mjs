@@ -209,7 +209,11 @@ test("闸门：英文 → 整段丢弃并重采样，下游只看到中文那一
   const retry = calls[0];
   assert.notEqual(retry, options, "重采样必须用新的 options 对象（loop 请求是 deep-frozen 的）");
   assert.ok(retry.system.startsWith("BASE"), "必须保留原 system");
-  assert.ok(retry.system.includes(RETRY_HINT), "必须带上强化指令");
+  // v0.7.3：lastSample 是判定时刻的累积文本（EN 在 35 字符处即满足 words>=6 判 latin），
+  // 所以断言样本头出现在 hint 里，而不是断言整个 retryHint(EN)。
+  assert.ok(retry.system.includes("Let me check whether the host allow"), "必须点名被丢弃思考的英文开头样本");
+  assert.ok(retry.system.includes("简体中文"), "目标语言要求必须在");
+  assert.ok(retry.system.includes("我需要先"), "正面示范必须在");
   assert.equal(retry.purpose, "agent-loop");
   assert.equal(Object.isFrozen(retry), false);
 

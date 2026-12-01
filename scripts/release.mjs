@@ -123,9 +123,14 @@ if (!changelog.includes(`## [${version}]`)) {
 }
 
 // ── 4. 打包 ───────────────────────────────────────────────────────────────
+// v0.7.3 修复：显式用 Windows 自带 bsdtar（System32）。bash_session 等 MSYS 环境
+// 会把 GNU tar 放进 PATH，GNU tar 把 "C:\..." 的 "C:" 当远程主机名 → "Cannot connect to C:"。
 fs.mkdirSync(path.dirname(zipPath), { recursive: true });
 if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath);
-run("tar", [
+const tarExe = process.platform === "win32"
+  ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
+  : "tar";
+run(tarExe, [
   "-a", "-c", "-f", zipPath,
   "--exclude=.git", "--exclude=node_modules", "--exclude=vendor",
   "--exclude=.state", "--exclude=releases", "--exclude=*.zip",

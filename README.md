@@ -5,8 +5,8 @@
 > 另外附赠两件小事：**自动展开思考**（不用每次都点开）、**中文思考面板**（看模型今天乖不乖）。
 
 ![license](https://img.shields.io/badge/license-MIT-blue.svg)
-![version](https://img.shields.io/badge/version-0.7.2-green.svg)
-![tests](https://img.shields.io/badge/tests-68%20passing-brightgreen.svg)
+![version](https://img.shields.io/badge/version-0.7.3-green.svg)
+![tests](https://img.shields.io/badge/tests-83%20passing-brightgreen.svg)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.1-blueviolet.svg)
 
 ---
@@ -122,6 +122,7 @@ v0.6.0，五个功能，一个插件（界面重设计 + 功能扩展 + 丝滑�
 
 | 条件 | 结论 | 动作 |
 | --- | --- | --- |
+| 假名 ≥ `minHan` 且假名 > 汉字（日文思考，v0.7.3） | `latin` | 丢弃 + 重采样 |
 | 汉字 ≥ `minHan`（默认 3） | `cjk` | 立即放行 |
 | 无汉字、英文词 ≥ 6、ASCII ≥ 24 | `latin` | 丢弃 + 重采样 |
 | 干净字符 ≥ `probeChars`（默认 64）且英文词 ≥ 3 或 ASCII ≥ 24 | `latin` | 丢弃 + 重采样 |
@@ -137,7 +138,7 @@ ctx.on("llm/stream", (options, next) => enforce(options, next))
 ```
 
 - 扣住开头 chunk：`block-start(reasoning)` → 记 index；`reasoning-delta` → 攒文本跑判定；reasoning 结束或**任何非 reasoning 块**出现 → 立即放行（fail-open，绝不扣住可见输出）。
-- 判成 `latin` 且还有预算：`iter.return()` 中断这次上游流 → 浅拷贝一份 `options`、把硬指令追加到 `system`、**重新起一次请求** → 只把重采样后的 chunk 透传给下游。
+- 判成 `latin` 且还有预算：`iter.return()` 中断这次上游流 → 浅拷贝一份 `options`、把硬指令追加到 `system`（v0.7.3 起硬指令会**点名被丢弃思考的英文开头样本**，针对性反馈比泛泛禁令的重采样成功率更高）、**重新起一次请求** → 只把重采样后的 chunk 透传给下游。
 - 重发时挂 `Symbol.for("dsh-zh-thinking.re-entry")` + `AsyncLocalStorage` 双重防重入——否则会自己拦自己，无限递归。
 - 宿主给 agent-loop 的请求是 **deep-frozen** 的（直接改会抛），所以必须克隆对象，不能原地改。
 
@@ -388,9 +389,9 @@ retries=1  discardedChars=125
 dsh-zh-thinking/
 ├── lib/
 │   ├── index.js        # 插件主体：提示词小节 + llm/stream 闸门 + 事件日志 + API 挂载 + /zh-thinking 命令
-│   ├── judge.js        # 纯函数语言判定（剥代码/路径/URL 后数汉字与英文词）+ explain() 判定解释
+│   ├── judge.js        # 纯函数语言判定（剥代码/路径/URL 后数汉字与英文词）+ 假名判定（日文）+ explain() + retryHint()
 │   ├── api.js          # /zh-thinking/api/* 八条路由（stats/events/config/probe/health/judge/export/clear）
-│   ├── stats.js        # 事件聚合（中文率、Top 开场词、24h、7日、按模型、recent、配置快照）
+│   ├── stats.js        # 事件聚合（中文率、Top 开场词、24h、7日、按模型含空思考率与重采样成功率、recent、配置快照）
 │   └── client.js       # 客户端半：自动展开 + 四标签控制台（theme-token 样式，ModuleLoader 形态，无 JSX）
 ├── bin/
 │   └── report.mjs      # 命令行统计
@@ -400,7 +401,8 @@ dsh-zh-thinking/
 │   ├── config.test.mjs # 配置优先级与夹紧
 │   ├── client.test.mjs # 客户端入口/渲染/判定回归（钉住真实 DOM 采样）
 │   ├── v050.test.mjs   # v0.5.0 新功能：explain / 新统计字段 / 4 条新 API / 斜杠命令
-│   └── autexpand-v060.test.mjs  # v0.6.0 自动展开状态机：增量展开/冷却/用户收起/完成收起
+│   ├── autexpand-v060.test.mjs  # v0.6.0 自动展开状态机：增量展开/冷却/用户收起/完成收起
+│   └── v073.test.mjs   # v0.7.3：日文假名判定 / retryHint 样本 / byModel 空思考率与重采样成功率
 ├── docs/
 │   ├── DETAIL.md       # 插件市场详情页文案
 │   ├── xiaohongshu.md  # 小红书风格介绍（长/短两版）
@@ -433,7 +435,7 @@ npm run report    # 真实运行统计
 - [x] 界面主题自适应（v0.5.0 改用 `--dsw-alias-*` token，亮暗通吃）
 - [ ] 面板里直接看"被丢弃样本"的原文（现在存 `firstSample`≤160 字符，存全文有隐私顾虑，考虑开关）
 - [x] `expandMode: smart` 的替代方案——v0.6.0 的 `auto` 已用增量状态机实现"流式展开/完成收起/用户覆盖优先"
-- [ ] 多语言判定：日语/韩语（`judge.js` 已经是纯函数，扩展成本低）
+- [x] 多语言判定：日语（v0.7.3 已实现假名判定，假名主导即判非中文走丢弃重采样；韩语谚文可按同一模式扩展）
 
 ---
 
