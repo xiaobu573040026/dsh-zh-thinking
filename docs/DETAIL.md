@@ -1,6 +1,6 @@
 # dsh-zh-thinking · 详情
 
-**一句话**：在 `llm/stream` 上拦住思考的英文开头——整段丢弃、点名样本重采样，只把中文思考送给你。日文假名思考同样拦（v0.7.3）。附 v0.6.0 增量自动展开（流式展开/完成收起/不跳图标）、四标签中文思考控制台、斜杠命令与数据工具。（v0.7.3）
+**一句话**：在 `llm/stream` 上拦住思考的英文开头——整段丢弃、点名样本重采样，只把中文思考送给你。日文假名思考同样拦（v0.7.3），韩文谚文思考亦然（v0.7.4）。附 v0.6.0 增量自动展开（流式展开/完成收起/不跳图标）、四标签中文思考控制台、斜杠命令与数据工具。（v0.7.4）
 
 ---
 
@@ -15,9 +15,9 @@
 
 | 部分 | 位置 | 作用 |
 | --- | --- | --- |
-| 闸门 | host `llm/stream` waterfall | 扣住 reasoning 开头 ≤ `probeChars` 干净字符 → 判 `cjk/latin/pending/exhausted`（假名主导判 latin，v0.7.3）→ `latin` 时 `iter.return()` 丢弃整次流并浅拷贝 options 重发（deep-frozen 不可原地改），重发指令点名英文样本（v0.7.3）→ 只透传重采样结果 |
+| 闸门 | host `llm/stream` waterfall | 扣住 reasoning 开头 ≤ `probeChars` 干净字符 → 判 `cjk/latin/pending/exhausted`（假名/谚文主导判 latin，v0.7.3/0.7.4）→ `latin` 时 `iter.return()` 丢弃整次流并浅拷贝 options 重发（deep-frozen 不可原地改），重发指令点名英文样本（v0.7.3）→ 只透传重采样结果 |
 | 自动展开 | client `MutationObserver` + `requestAnimationFrame` | v0.6.0 增量状态机：文本变化时 rAF 合帧立即展开（≈16ms），稳定 1800ms 视为完成并延迟 320ms 收起；click 冷却 260ms + programmatic 标记防图标跳动；用户手动收起后不再自动展开；`expandMode` 四模式（默认 `auto`）。命中 DOM 摘要回传 `probe.jsonl` |
-| 控制台 | client `settings.section` + `settings.general.item` | 四标签（总览/设置/事件/工具）theme-token 界面：4 KPI + 24h/近7天分布 + 英文开场 Top + 按模型统计（含空思考率与重采样成功率，v0.7.3）+ 实时冷却；常规设置页另有快捷开关 |
+| 控制台 | client `settings.section` + `settings.general.item` | 四标签（总览/设置/事件/工具）theme-token 界面：4 KPI + 24h/近7天分布 + 英文开场 Top + 按模型统计（含空思考率与重采样成功率，v0.7.3）+ 实时冷却；事件标签可展开被丢弃思考全文（keepDroppedSample 开启，v0.7.4）；常规设置页另有快捷开关 |
 | 判定解释 | `judge.explain()` + `POST /judge` | 对任意文本给出 verdict + 中文理由 + 动作，可在控制台"工具"标签里现场测试判定阈值 |
 | 命令与数据工具 | host `commands.register()` + 8 条 HTTP API | `/zh-thinking status|on|off` 免开界面切闸门；`/health` `/judge` `/export` `/clear` 支持体检、导出 JSON、归档清空事件 |
 

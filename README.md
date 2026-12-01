@@ -122,6 +122,7 @@ v0.6.0，五个功能，一个插件（界面重设计 + 功能扩展 + 丝滑�
 
 | 条件 | 结论 | 动作 |
 | --- | --- | --- |
+| 谚文 ≥ `minHan` 且谚文 > 汉字（韩文思考，v0.7.4） | `latin` | 丢弃 + 重采样 |
 | 假名 ≥ `minHan` 且假名 > 汉字（日文思考，v0.7.3） | `latin` | 丢弃 + 重采样 |
 | 汉字 ≥ `minHan`（默认 3） | `cjk` | 立即放行 |
 | 无汉字、英文词 ≥ 6、ASCII ≥ 24 | `latin` | 丢弃 + 重采样 |
@@ -269,6 +270,7 @@ dsh plugin --profile desktop add file:D:/Repos/dsh-zh-thinking
 | `breaker` | `3` | 连续判死几次后进冷却 |
 | `cooldownMs` | `600000` | 冷却时长（10 分钟） |
 | `command` | `true` | 注册 `/zh-thinking [status\|on\|off]` 斜杠命令 |
+| `keepDroppedSample` | `false` | **隐私开关（v0.7.4）**：开启后 retry/熔断事件额外存被丢弃思考的全文（≤4096 字符），仅供面板"事件"标签展开查看；关闭时只存 160 字符摘要 |
 
 > 面板里改的 `gate` / `autoExpand` / `expandMode` / 判据参数**下一次模型调用即生效**；
 > `enabled`、`prompt`、`stateDir` 这类装配级开关需要重启。
@@ -389,7 +391,7 @@ retries=1  discardedChars=125
 dsh-zh-thinking/
 ├── lib/
 │   ├── index.js        # 插件主体：提示词小节 + llm/stream 闸门 + 事件日志 + API 挂载 + /zh-thinking 命令
-│   ├── judge.js        # 纯函数语言判定（剥代码/路径/URL 后数汉字与英文词）+ 假名判定（日文）+ explain() + retryHint()
+│   ├── judge.js        # 纯函数语言判定（剥代码/路径/URL 后数汉字与英文词）+ 假名判定（日文，v0.7.3）+ 谚文判定（韩文，v0.7.4）+ explain() + retryHint()
 │   ├── api.js          # /zh-thinking/api/* 八条路由（stats/events/config/probe/health/judge/export/clear）
 │   ├── stats.js        # 事件聚合（中文率、Top 开场词、24h、7日、按模型含空思考率与重采样成功率、recent、配置快照）
 │   └── client.js       # 客户端半：自动展开 + 四标签控制台（theme-token 样式，ModuleLoader 形态，无 JSX）
@@ -403,6 +405,7 @@ dsh-zh-thinking/
 │   ├── v050.test.mjs   # v0.5.0 新功能：explain / 新统计字段 / 4 条新 API / 斜杠命令
 │   ├── autexpand-v060.test.mjs  # v0.6.0 自动展开状态机：增量展开/冷却/用户收起/完成收起
 │   └── v073.test.mjs   # v0.7.3：日文假名判定 / retryHint 样本 / byModel 空思考率与重采样成功率
+│   └── v074.test.mjs   # v0.7.4：韩文谚文判定 / keepDroppedSample 开关行为 / recent 全文透传
 ├── docs/
 │   ├── DETAIL.md       # 插件市场详情页文案
 │   ├── xiaohongshu.md  # 小红书风格介绍（长/短两版）
@@ -419,7 +422,7 @@ dsh-zh-thinking/
 ## 开发
 
 ```powershell
-npm test          # 63 个测试，纯 node:test，无第三方依赖
+npm test          # 92 个测试，纯 node:test，无第三方依赖
 npm run check     # 六个入口文件的语法检查
 npm run report    # 真实运行统计
 ```
@@ -433,9 +436,10 @@ npm run report    # 真实运行统计
 - [x] 按 provider/model 分组统计（v0.5.0 已实现 `byModel`）
 - [x] 事件导出 / 清空 / 判定测试工具（v0.5.0 已实现 `/export` `/clear` `/judge`）
 - [x] 界面主题自适应（v0.5.0 改用 `--dsw-alias-*` token，亮暗通吃）
-- [ ] 面板里直接看"被丢弃样本"的原文（现在存 `firstSample`≤160 字符，存全文有隐私顾虑，考虑开关）
+- [x] 面板里直接看"被丢弃样本"的原文（v0.7.4 已实现 `keepDroppedSample` 隐私开关，默认关，开启后事件"全文展开"）
 - [x] `expandMode: smart` 的替代方案——v0.6.0 的 `auto` 已用增量状态机实现"流式展开/完成收起/用户覆盖优先"
-- [x] 多语言判定：日语（v0.7.3 已实现假名判定，假名主导即判非中文走丢弃重采样；韩语谚文可按同一模式扩展）
+- [x] 多语言判定：日语（v0.7.3 假名主导即判非中文）+ 韩语（v0.7.4 谚文主导，韩文汉字词混排不误判）
+- [x] 重采样点名反馈（v0.7.3 `retryHint` 带样本）——实测重采样成功率从历史 43.2% 升到 v0.7.3 窗口 100%（3/3，样本量小仅供参考）
 
 ---
 
