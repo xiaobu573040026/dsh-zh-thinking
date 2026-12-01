@@ -316,3 +316,35 @@ test("熔断：连续 gave-up 到阈值后进冷却，冷却期内直接放行",
   assert.equal(kinds.filter((k) => k === "cooldown").length, 1);
   assert.equal(calls.length, before, "冷却期内不该重采样");
 });
+
+
+test("闸门 v0.7：retry/gave-up 的 discarded 必须等于完整英文思考长度（dropped 回归）", async () => {
+  const a = makeChunkFactory()(EN);
+  const b = makeChunkFactory()(EN);
+  const { calls, stateDir, run } = install([a, b]);
+  await run();
+  assert.equal(calls.length, 1);
+  const retry = events(stateDir).find((e) => e.kind === "retry");
+  const gaveUp = events(stateDir).find((e) => e.kind === "gave-up");
+  assert.ok(retry, "应有 retry 事件");
+  assert.ok(retry.discarded >= 24, "至少收到判出 latin 所需的 latinLetters 门槛字符，不能是 0");
+  assert.ok(gaveUp, "应有 gave-up 事件");
+  assert.equal(gaveUp.discarded, retry.discarded, "gave-up 分支必须同样累计丢弃量（两次输入相同，停止点相同）");
+});
+
+test("闸门 v0.7：长代码块开头的思考不会被误判为英文（fail-open 放行）", async () => {
+  // 围栏代码块是噪声：stripNoise 应当把它剥掉，剥完无语言信号 → exhausted/pending → 放行。
+  const code = "let me start\n```python\n" + "import os  # load model and parse config\n".repeat(120) + "\n```";
+  const first = makeChunkFactory()(code);
+  const { calls, stateDir, run } = install([first], { probeChars: 64 });
+  await run();
+  assert.equal(calls.length, 0, "代码块开头的思考不能触发重采样");
+  const kinds = events(stateDir).map((e) => e.kind);
+  assert.ok(kinds.includes("ok") || kinds.includes("inconclusive"), "放行要有结局记录");
+});
+
+test("RETRY_HINT v0.7：带正面示范（不只禁令）", () => {
+  assert.ok(RETRY_HINT.includes("我需要先"), "必须给中文起句的正面示例");
+  assert.ok(RETRY_HINT.includes("简体中文"), "必须点名目标语言（config.test.mjs 依赖）");
+  assert.ok(RETRY_HINT.length <= 200, "精炼提示词，避免膨胀 token：实际 " + RETRY_HINT.length);
+});

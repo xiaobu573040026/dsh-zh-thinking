@@ -5,8 +5,8 @@
 > 另外附赠两件小事：**自动展开思考**（不用每次都点开）、**中文思考面板**（看模型今天乖不乖）。
 
 ![license](https://img.shields.io/badge/license-MIT-blue.svg)
-![version](https://img.shields.io/badge/version-0.6.0-green.svg)
-![tests](https://img.shields.io/badge/tests-63%20passing-brightgreen.svg)
+![version](https://img.shields.io/badge/version-0.7.0-green.svg)
+![tests](https://img.shields.io/badge/tests-68%20passing-brightgreen.svg)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.1-blueviolet.svg)
 
 ---
@@ -318,7 +318,9 @@ node bin/report.mjs --last 10     # 真实运行统计：重采样率、最终�
 | `empty-reasoning` | 有 reasoning 块但内容为空（模型返回空思考，v0.5.0 单列，避免混进 inconclusive） |
 | `cooldown` | 熔断生效，本轮不重采样 |
 
-客户端侧看 `probe.jsonl`：有 `survey` 没有 `expand`，说明折叠头选择器没匹配上（把 survey 内容贴出来即可校准）。
+`retry` / `gave-up` 事件的 `discarded` 字段是**本次丢弃的字符数**（增量口径，v0.7.0 起；旧日志是累计快照，统计时轻微多计可忽略）。
+
+客户端侧看 `probe.jsonl`：有 `survey` 没有 `expand`，说明折叠头选择器没匹配上（把 survey 内容贴出来即可校准）。v0.7.0 起自动展开引擎的每次动作也会上报：`how:"auto-open"` / `how:"auto-close"`（带 `streaming`、`tries`），用于验证"流式展开/完成收起"是否按预期工作。
 
 ---
 
@@ -346,6 +348,8 @@ retries=1  discardedChars=125
 
 - **中文首句零额外请求**：只是开头 ~64 个干净字符延迟到判定后才下发（毫秒级）。
 - **英文首句多一次请求**：被丢弃那次的 token 不进对话（事件里记 `discarded` 字符数），但确实多花一次钱。熔断就是为此。
+- **token 开销账（面板显示的是估算）**：闸门本身每请求固定 ~200 token 提示词（系统分节 + 重采样提示），占不认识中文成本的用户大头；被丢弃的英文思考按 ~0.75 token/字符估算折算（中文 1 字/token、英文 4 字符/token 混合口径），总览页显示"丢弃思考 ≈Nk 字符 ≈N tok（估算）"。原则是**自然省 token**——丢弃英文重采样本身避免了"英文思考 + 中文回答"的双倍输出，没有为省而砍功能。
+- **判定即停，不囤积**：判定只读前 ~2K 字符（`SAMPLE_KEEP` 上限），判出结果立刻放行或丢弃，不随长思考无限累积——开头是长代码块 / shell 粘贴的思考流不会因此卡顿或误杀（`stripNoise` 会先剥掉噪声再判）。
 - **只看开头**：中途转英文不会被拦（刻意取舍——开头之后的长度不可控，拦下去成本会失控）。
 - **`reasoningEffort: off` / 无 reasoning 的路由不介入**：没 thinking 就没得判。
 - **不 import 任何 `@deepseek-ai/dsh-*` 包**：这些包由宿主 loader 解析，插件自带 node_modules 反而会崩。

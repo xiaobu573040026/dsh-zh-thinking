@@ -8,6 +8,24 @@
 - 面板里看被丢弃样本的原文（需先解决隐私取舍）
 - 日语/韩语判定
 
+## [0.7.0] — 2026-12-01
+
+### Added
+- **判定即停**：probe 只累积前 ~2K 字符（`SAMPLE_KEEP`），判出结果立刻放行/丢弃——开头是长代码块、shell 粘贴的思考流不再无限累积导致卡顿，也不会被误杀（`stripNoise` 先剥噪声再判，测试固化"长代码开头 fail-open 放行"）。
+- **`dropped` 精确计量**：每次被丢弃的 reasoning 按实际收到的 delta 长度累计（此前用文本缓冲长度近似）。
+- **重采样成功率**：`stats.retrySuccessRate = okAfterRetry / retries`（无 retry 时为 `null`，面板显示 —）；总览新增"重采样成功 X/Y（成功率 Z%）"。
+- **token 开销估算**：`discardedTokensEst = discardedChars × 0.75`（中文 1 字/token、英文 4 字符/token 混合口径），面板注明估算；成本章节新增 token 开销账。
+- **RETRY_HINT 重写**：从纯禁令改为"正面示范 + 点名语言"，实测更有效且更短（few-shot 原则）。
+- **展开/收起上报**：自动展开引擎的每次 `auto-open` / `auto-close` 都会记入 `probe.jsonl`（v0.6.0 重构时上报缺失，可观测性缺口）。
+
+### Changed
+- **事件 `discarded` 语义统一为本次增量**（旧版是累计快照，同一调用的丢弃量会被统计 2~3 遍）；`ok` / `ok-after-retry` 显式记 0。
+- 测试 63 → 68。
+
+### Fixed
+- `gave-up` 分支丢弃量漏计（丢弃统计里熔断场景完全缺失）。
+- `stats.js` 中 `retry` 事件的 `discarded` 从未计入 `discardedChars`（retry 不在 `CALL_KINDS`，被提前过滤）。
+
 ## [0.6.0] — 2026-12-01
 
 ### Added

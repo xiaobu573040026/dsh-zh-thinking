@@ -222,3 +222,26 @@ test("mountApi: GET /config 返回宿主注入的生效配置（面板看到的�
   assert.equal(config.gate, true);
   assert.equal(config.probeChars, 64);
 });
+
+
+test("summarize v0.7：retrySuccessRate 与 discardedTokensEst", () => {
+  const events = [
+    { kind: "retry", t: "2026-12-01T01:00:00Z", firstSample: "Let me analyze", discarded: 100 },
+    { kind: "ok-after-retry", t: "2026-12-01T01:00:10Z" },
+    { kind: "retry", t: "2026-12-01T02:00:00Z", discarded: 50 },
+    { kind: "gave-up", t: "2026-12-01T02:00:10Z", discarded: 50 },
+    { kind: "ok", t: "2026-12-01T00:00:00Z" },
+  ];
+  const s = summarize(events, { now: new Date("2026-12-01T03:00:00Z") });
+  assert.equal(s.retries, 2);
+  assert.equal(s.okAfterRetry, 1);
+  assert.equal(s.retrySuccessRate, 0.5, "重采样成功率 = okAfterRetry / retries");
+  assert.equal(s.discardedChars, 200);
+  assert.equal(s.discardedTokensEst, 150, "token 估算 = 字符数 × 0.75");
+});
+
+test("summarize v0.7：没有 retry 时 retrySuccessRate 为 null（面板显示 —）", () => {
+  const s = summarize([{ kind: "ok", t: "2026-12-01T00:00:00Z" }], { now: new Date("2026-12-01T03:00:00Z") });
+  assert.equal(s.retries, 0);
+  assert.equal(s.retrySuccessRate, null);
+});
