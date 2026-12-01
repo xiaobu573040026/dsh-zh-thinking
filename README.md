@@ -5,7 +5,7 @@
 > 另外附赠两件小事：**自动展开思考**（不用每次都点开）、**中文思考面板**（看模型今天乖不乖）。
 
 ![license](https://img.shields.io/badge/license-MIT-blue.svg)
-![version](https://img.shields.io/badge/version-0.7.1-green.svg)
+![version](https://img.shields.io/badge/version-0.7.2-green.svg)
 ![tests](https://img.shields.io/badge/tests-68%20passing-brightgreen.svg)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.1-blueviolet.svg)
 
@@ -263,7 +263,7 @@ dsh plugin --profile desktop add file:D:/Repos/dsh-zh-thinking
 | `skipPurposes` | `[]` | 这些 purpose 的调用不校验 |
 | `log` | `true` | 事件写 `<stateDir>/events.jsonl` |
 | `stateDir` | `<包目录>/.state` | 状态目录；`DSH_ZH_THINKING_STATE` 可覆盖 |
-| `autoExpand` | `true` | 客户端自动展开思考 |
+| `autoExpand` | `false` | 客户端自动展开思考（**v0.7.2 起默认关闭**，避免与其他思考处理插件冲突；面板可开） |
 | `expandMode` | `auto` | `auto` 流式展开/完成收起（默认）/ `all` 历史+实时 / `live` 仅最新 / `off` 关闭 |
 | `breaker` | `3` | 连续判死几次后进冷却 |
 | `cooldownMs` | `600000` | 冷却时长（10 分钟） |

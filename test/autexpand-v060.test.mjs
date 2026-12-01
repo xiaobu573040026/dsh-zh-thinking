@@ -115,7 +115,7 @@ test("v060: 新思考块出现 → 增量 rAF 后立即 click 展开（流式实
   const head = fakeHead("思考正在分析几何结构");
   const harness = load({ heads: [] });
   harness.exportsObj.apply(fakeCtx());
-  await Promise.resolve(); await Promise.resolve();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); // v0.7.2: 冲净 /config microtask 链（configLoaded 门）
   const observer = harness.getObserver();
   assert.ok(observer, "应创建增量 MutationObserver");
   observer.cb([{ type: "childList", addedNodes: [head], target: head }]);
@@ -128,7 +128,7 @@ test("v060: 防抖动 —— 260ms 内重复 mutation 不重复 click", async ()
   const head = fakeHead("思考稳定输出");
   const harness = load({ heads: [] });
   harness.exportsObj.apply(fakeCtx());
-  await Promise.resolve(); await Promise.resolve();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
   const observer = harness.getObserver();
   observer.cb([{ type: "childList", addedNodes: [head], target: head }]);
   harness.flushRaf();
@@ -142,7 +142,7 @@ test("v060: 用户手动收起后不再自动展开（用户覆盖优先）", as
   const head = fakeHead("思考用户接管");
   const harness = load({ heads: [] });
   harness.exportsObj.apply(fakeCtx());
-  await Promise.resolve(); await Promise.resolve();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
   const observer = harness.getObserver();
   observer.cb([{ type: "childList", addedNodes: [head], target: head }]);
   harness.flushRaf();
@@ -160,7 +160,7 @@ test("v060: 完成后延迟自动收起（不干扰已完成轮次浏览）", as
   const head = fakeHead("思考完成的一轮");
   const harness = load({ heads: [] });
   harness.exportsObj.apply(fakeCtx());
-  await Promise.resolve(); await Promise.resolve();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
   const observer = harness.getObserver();
   observer.cb([{ type: "childList", addedNodes: [head], target: head }]);
   harness.flushRaf();
@@ -180,7 +180,7 @@ test("v060: all 模式保持历史展开（向后兼容）", async () => {
   const head = fakeHead("思考历史轮次");
   const harness = load({ heads: [], config: { autoExpand: true, expandMode: "all" } });
   harness.exportsObj.apply(fakeCtx());
-  await Promise.resolve(); await Promise.resolve();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
   const observer = harness.getObserver();
   observer.cb([{ type: "childList", addedNodes: [head], target: head }]);
   harness.flushRaf();
@@ -188,6 +188,54 @@ test("v060: all 模式保持历史展开（向后兼容）", async () => {
   observer.cb([{ type: "characterData", target: head }]);
   harness.flushRaf();
   assert.equal(head.getAttribute("aria-expanded"), "true", "all 模式应选择保持展开");
+});
+
+test("v060: autoExpand=false 一票否决（引擎完全不动）", async () => {
+  const head = fakeHead("思考正在分析几何结构");
+  const harness = load({ heads: [], config: { autoExpand: false, expandMode: "auto" } });
+  harness.exportsObj.apply(fakeCtx());
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  const observer = harness.getObserver();
+  observer.cb([{ type: "childList", addedNodes: [head], target: head }]);
+  harness.flushRaf();
+  assert.equal(head.clicks, 0, "autoExpand=false 不得 click");
+  assert.equal(head.getAttribute("aria-expanded"), "false");
+});
+
+test("v060: /config 未返回前引擎不动（窗口期门）", async () => {
+  const head = fakeHead("思考正在分析几何结构");
+  const harness = load({ heads: [] });
+  harness.exportsObj.apply(fakeCtx());
+  // 故意不 await /config promise：此时 configLoaded=false
+  const observer = harness.getObserver();
+  observer.cb([{ type: "childList", addedNodes: [head], target: head }]);
+  harness.flushRaf();
+  assert.equal(head.clicks, 0, "config 未返回时不得 click");
+  assert.equal(head.getAttribute("aria-expanded"), "false");
+});
+
+test("v060: autoExpand=false 一票否决（引擎完全不动）", async () => {
+  const head = fakeHead("思考正在分析几何结构");
+  const harness = load({ heads: [], config: { autoExpand: false, expandMode: "auto" } });
+  harness.exportsObj.apply(fakeCtx());
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  const observer = harness.getObserver();
+  observer.cb([{ type: "childList", addedNodes: [head], target: head }]);
+  harness.flushRaf();
+  assert.equal(head.clicks, 0, "autoExpand=false 不得 click");
+  assert.equal(head.getAttribute("aria-expanded"), "false");
+});
+
+test("v060: /config 未返回前引擎不动（窗口期门）", async () => {
+  const head = fakeHead("思考正在分析几何结构");
+  const harness = load({ heads: [] });
+  harness.exportsObj.apply(fakeCtx());
+  // 故意不冲 microtask：此时 configLoaded=false
+  const observer = harness.getObserver();
+  observer.cb([{ type: "childList", addedNodes: [head], target: head }]);
+  harness.flushRaf();
+  assert.equal(head.clicks, 0, "config 未返回时不得 click");
+  assert.equal(head.getAttribute("aria-expanded"), "false");
 });
 
 test("v060: 前缀判定保留（回归 probe 误伤）", () => {

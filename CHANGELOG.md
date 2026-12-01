@@ -8,6 +8,15 @@
 - 面板里看被丢弃样本的原文（需先解决隐私取舍）
 - 日语/韩语判定
 
+## [0.7.2] — 2026-12-01
+
+### Changed（按用户反馈）
+- **自动展开默认关闭**：`autoExpand` 默认值 `true` → `false`（`DEFAULTS` 与 `cordis.patch.yml` 同步），避免与另一个自研 DSH 插件冲突；需要时在管理面板打开。
+- **修复"自动展开"开关失效**：v0.6.0 增量引擎只读 `expandMode`，从未读取 `autoExpand`——面板上的总开关是摆设。现在 `getMode()` 三重门：`/config` 未返回前不动（窗口期不展开）→ `autoExpand === false` 一票否决 → `expandMode` 显式值优先。
+
+### Tests
+- 70 → 72：新增 `autoExpand=false 一票否决` 与 `/config 未返回前引擎不动（窗口期门）` 两条回归。
+
 ## [0.7.1] — 2026-12-01
 
 ### UI（按用户反馈）
