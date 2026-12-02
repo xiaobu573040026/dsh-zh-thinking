@@ -124,13 +124,13 @@ v0.6.0，五个功能，一个插件（界面重设计 + 功能扩展 + 丝滑�
 | --- | --- | --- |
 | 谚文 ≥ `minHan` 且谚文 > 汉字（韩文思考，v0.7.4） | `latin` | 丢弃 + 重采样 |
 | 假名 ≥ `minHan` 且假名 > 汉字（日文思考，v0.7.3） | `latin` | 丢弃 + 重采样 |
-| 汉字 ≥ `minHan`（默认 3） | `cjk` | 立即放行 |
-| 无汉字、英文词 ≥ 6、ASCII ≥ 24 | `latin` | 丢弃 + 重采样 |
-| 干净字符 ≥ `probeChars`（默认 64）且英文词 ≥ 3 或 ASCII ≥ 24 | `latin` | 丢弃 + 重采样 |
-| 干净字符 ≥ `probeChars` 但两个特征都不足 | `exhausted` | fail-open 放行（记 `inconclusive`） |
-| 证据不够 | `pending` | 继续扣 |
+| 汉字 ≥ `minHan` **且汉字占比 ≥ `cjkRatio`**（默认 3 个 + 25%，v0.8.0） | `cjk` | 放行——但 `fullScan` 开启时**挂起到块尾终审**（见下） |
+| 纯英文（0 汉字 + ≥6 英文词 + ≥24 字母） | `latin` | 丢弃 + 重采样 |
+| 窗口耗尽仍无结论（`exhausted`）或判不出（`pending`） | — | 放行（fail-open，绝不卡死思考流） |
 
-典型结果：`"思考Quoting mangled. Let me write a small .sh"` → 汉字只有 2 个（"思考"），英文词 7 个 → `latin`；`"我先看下这个报错"` → 汉字 7 个 → `cjk`。
+**全文终审（v0.8.0，默认开）**：`cjk` 判出后思考块尚未流出任何正文——插件继续扣住 chunk 直到 `block-end(reasoning)`，此刻整段思考都在缓冲区里，用 `fullVerdict()` 对全文再判一次：汉字占比 < `cjkRatio` 且英文字母 ≥ 100 → 英文主导 → 整段丢弃重采样（事件记 `stage: "full"`）。这补掉了 v0.7.x 的最大漏洞：**开头摆几个中文字、正文全程英文**的思考照样被拦。判为中文 → 一次性放行整块，正文无残缺、无重复。重采样指令也分两级（`retryHint(sample, stage)`）：开头判死说"以英文开头"，终审判死说"中途大段转成了英文，不允许只开头摆几个中文字"。
+
+典型结果：`"思考Quoting mangled. Let me write a small .sh"` → 汉字只有 2 个（"思考"），英文词 7 个 → `latin`；`"我先看下这个报错"` → 汉字 7 个 → `cjk`；`"好的，我来 let me analyze the structure..."` → 汉字 4 个但占比 <25% → 走终审 → `latin`（v0.8.0 前会被放行）。
 
 ### 2. 闸门（`lib/index.js`，`llm/stream` waterfall）
 
@@ -139,6 +139,7 @@ ctx.on("llm/stream", (options, next) => enforce(options, next))
 ```
 
 - 扣住开头 chunk：`block-start(reasoning)` → 记 index；`reasoning-delta` → 攒文本跑判定；reasoning 结束或**任何非 reasoning 块**出现 → 立即放行（fail-open，绝不扣住可见输出）。
+- **全文终审（v0.8.0）**：判成 `cjk` 时不立即放行——继续扣到 `block-end(reasoning)`（此刻全文都在缓冲区，正文一字未流出），对全文做语言占比终审；英文主导 → 整段丢弃重采样，中文 → 块尾一次性放行。`fullScan: false` 可退回 v0.7.x 的"只看开头"行为。
 - 判成 `latin` 且还有预算：`iter.return()` 中断这次上游流 → 浅拷贝一份 `options`、把硬指令追加到 `system`（v0.7.3 起硬指令会**点名被丢弃思考的英文开头样本**，针对性反馈比泛泛禁令的重采样成功率更高）、**重新起一次请求** → 只把重采样后的 chunk 透传给下游。
 - 重发时挂 `Symbol.for("dsh-zh-thinking.re-entry")` + `AsyncLocalStorage` 双重防重入——否则会自己拦自己，无限递归。
 - 宿主给 agent-loop 的请求是 **deep-frozen** 的（直接改会抛），所以必须克隆对象，不能原地改。
@@ -204,7 +205,7 @@ ctx.on("llm/stream", (options, next) => enforce(options, next))
 | 标签 | 内容 |
 | --- | --- |
 | **总览** | 四张 KPI 卡（拦下的英文 / 首句即中文率 / 最终中文率 / 丢弃字符）+ **24 小时分布** + **近 7 天趋势**两张柱状图（柱高=调用量，色=中文率：绿 100% / 黄 ≥50% / 红更低）+ 英文开场 Top 榜 + **按模型统计**（provider/model 分组的调用数与中文率） |
-| **设置** | 可折叠分组：强制闸门（gate / prompt / command）、自动展开（开关 + auto/all/live/off 四模式）、判定参数（probeChars / minHan / maxAttempts）、熔断与日志（breaker / cooldownMs 秒 / 实时连续判死与冷却剩余 / log）——**保存后下一次模型调用即生效，不用重启** |
+| **设置** | 可折叠分组：强制闸门（gate / prompt / command / fullScan 全文终审）、自动展开（开关 + auto/all/live/off 四模式）、判定参数（probeChars / minHan / maxAttempts / cjkRatio 密度阈值 / scanKeep 终审上限）、熔断与日志（breaker / cooldownMs 秒 / 实时连续判死与冷却剩余 / log）——**保存后下一次模型调用即生效，不用重启** |
 | **事件** | 最近 30 条关键事件（重采样 / 熔断 / 成功 / 异常），按类型着色，带时间与样本 |
 | **工具** | **判定测试**（粘一段文本看 verdict + 理由，零模型调用）、**导出全部事件 JSON**、**清空事件日志**（二次确认，自动归档） |
 
@@ -271,6 +272,9 @@ dsh plugin --profile desktop add file:D:/Repos/dsh-zh-thinking
 | `cooldownMs` | `600000` | 冷却时长（10 分钟） |
 | `command` | `true` | 注册 `/zh-thinking [status\|on\|off]` 斜杠命令 |
 | `keepDroppedSample` | `false` | **隐私开关（v0.7.4）**：开启后 retry/熔断事件额外存被丢弃思考的全文（≤4096 字符），仅供面板"事件"标签展开查看；关闭时只存 160 字符摘要 |
+| `fullScan` | `true` | **全文终审（v0.8.0）**：中文判出后不立即放行，继续扣到整个 reasoning 块结束，对全文做语言占比终审——专拦"开头几句中文、正文大段英文"；代价是多扣几百到几 KB 的 token 延迟（块尾一次性下发，不增加请求数） |
+| `cjkRatio` | `0.25` | **中文密度阈值（v0.8.0）**：窗口内汉字占比低于此值不认中文（0=关闭密度防线），防"套话掩护英文正文"；中文夹少量英文术语不受影响 |
+| `scanKeep` | `16384` | 全文终审的累计窗口上限（字符），超出按已有文本判定 |
 
 > 面板里改的 `gate` / `autoExpand` / `expandMode` / 判据参数**下一次模型调用即生效**；
 > `enabled`、`prompt`、`stateDir` 这类装配级开关需要重启。
@@ -304,7 +308,7 @@ dsh plugin --profile desktop add file:D:/Repos/dsh-zh-thinking
 
 ```powershell
 cd <插件目录>
-npm test                          # 63 个测试：判定 / 闸门 / 配置优先级 / 统计 / API / 客户端结构 / v0.5 新功能 / v0.6.0 自动展开状态机
+npm test                          # 105 个测试：判定 / 闸门 / 配置优先级 / 统计 / API / 客户端结构 / v0.5–v0.8 全部新功能回归
 node bin/report.mjs --last 10     # 真实运行统计：重采样率、最终中文率、丢弃字符、Top 榜
 ```
 
@@ -352,8 +356,8 @@ retries=1  discardedChars=125
 - **中文首句零额外请求**：只是开头 ~64 个干净字符延迟到判定后才下发（毫秒级）。
 - **英文首句多一次请求**：被丢弃那次的 token 不进对话（事件里记 `discarded` 字符数），但确实多花一次钱。熔断就是为此。
 - **token 开销账（面板显示的是估算）**：闸门本身每请求固定 ~200 token 提示词（系统分节 + 重采样提示），占不认识中文成本的用户大头；被丢弃的英文思考按 ~0.75 token/字符估算折算（中文 1 字/token、英文 4 字符/token 混合口径），总览页显示"丢弃思考 ≈Nk 字符 ≈N tok（估算）"。原则是**自然省 token**——丢弃英文重采样本身避免了"英文思考 + 中文回答"的双倍输出，没有为省而砍功能。
-- **判定即停，不囤积**：判定只读前 ~2K 字符（`SAMPLE_KEEP` 上限），判出结果立刻放行或丢弃，不随长思考无限累积——开头是长代码块 / shell 粘贴的思考流不会因此卡顿或误杀（`stripNoise` 会先剥掉噪声再判）。
-- **只看开头**：中途转英文不会被拦（刻意取舍——开头之后的长度不可控，拦下去成本会失控）。
+- **判定即停，不囤积**：开头判定只读前 ~2K 字符（`SAMPLE_KEEP` 上限）；`fullScan` 的全文终审窗口上限是 `scanKeep`（默认 16K，可调 2K–64K），且**只在 reasoning 块内多扣**，正文与工具调用永不扣留——判出中文后整块一次性放行，正文无残缺。
+- **中途转英文**：v0.8.0 起默认拦截——`fullScan` 全文终审专杀"开头中文、正文英文"（这是真实使用中最高频的漏网形态）；预算敏感场景可关（`fullScan: false`）退回 v0.7.x 行为。多扣的只是 reasoning 块内的下发延迟，请求数与正文不变。
 - **`reasoningEffort: off` / 无 reasoning 的路由不介入**：没 thinking 就没得判。
 - **不 import 任何 `@deepseek-ai/dsh-*` 包**：这些包由宿主 loader 解析，插件自带 node_modules 反而会崩。
 - **零第三方依赖**：全部是 node 内置模块 + 相对导入，不需要 `pnpm install`、不需要 schemastery，装进 profile 就能跑。
@@ -391,7 +395,7 @@ retries=1  discardedChars=125
 dsh-zh-thinking/
 ├── lib/
 │   ├── index.js        # 插件主体：提示词小节 + llm/stream 闸门 + 事件日志 + API 挂载 + /zh-thinking 命令
-│   ├── judge.js        # 纯函数语言判定（剥代码/路径/URL 后数汉字与英文词）+ 假名判定（日文，v0.7.3）+ 谚文判定（韩文，v0.7.4）+ explain() + retryHint()
+│   ├── judge.js        # 纯函数语言判定（剥代码/路径/URL 后数汉字与英文词）+ 假名（v0.7.3）+ 谚文（v0.7.4）+ 中文密度阈值（v0.8.0）+ fullVerdict() 全文终审 + explain() + retryHint(sample, stage)
 │   ├── api.js          # /zh-thinking/api/* 八条路由（stats/events/config/probe/health/judge/export/clear）
 │   ├── stats.js        # 事件聚合（中文率、Top 开场词、24h、7日、按模型含空思考率与重采样成功率、recent、配置快照）
 │   └── client.js       # 客户端半：自动展开 + 四标签控制台（theme-token 样式，ModuleLoader 形态，无 JSX）
@@ -406,6 +410,7 @@ dsh-zh-thinking/
 │   ├── autexpand-v060.test.mjs  # v0.6.0 自动展开状态机：增量展开/冷却/用户收起/完成收起
 │   └── v073.test.mjs   # v0.7.3：日文假名判定 / retryHint 样本 / byModel 空思考率与重采样成功率
 │   └── v074.test.mjs   # v0.7.4：韩文谚文判定 / keepDroppedSample 开关行为 / recent 全文透传
+│   └── v080.test.mjs   # v0.8.0：全文终审（块尾拦下+重采样）/ 中文密度防线 / retryHint 分级 / 配置归一
 ├── docs/
 │   ├── DETAIL.md       # 插件市场详情页文案
 │   ├── xiaohongshu.md  # 小红书风格介绍（长/短两版）
@@ -422,7 +427,7 @@ dsh-zh-thinking/
 ## 开发
 
 ```powershell
-npm test          # 92 个测试，纯 node:test，无第三方依赖
+npm test          # 105 个测试，纯 node:test，无第三方依赖
 npm run check     # 六个入口文件的语法检查
 npm run report    # 真实运行统计
 ```
@@ -440,6 +445,7 @@ npm run report    # 真实运行统计
 - [x] `expandMode: smart` 的替代方案——v0.6.0 的 `auto` 已用增量状态机实现"流式展开/完成收起/用户覆盖优先"
 - [x] 多语言判定：日语（v0.7.3 假名主导即判非中文）+ 韩语（v0.7.4 谚文主导，韩文汉字词混排不误判）
 - [x] 重采样点名反馈（v0.7.3 `retryHint` 带样本）——实测重采样成功率从历史 43.2% 升到 v0.7.3 窗口 100%（3/3，样本量小仅供参考）
+- [x] 中途转英文拦截（v0.8.0 `fullScan` 全文终审 + `cjkRatio` 密度防线）——"开头摆几个中文字、正文全程英文"的真实漏网形态已闭环；"不降智"约束靠纯本地统计 + 块尾终审 + 正文零改动保证
 
 ---
 

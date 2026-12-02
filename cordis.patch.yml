@@ -28,4 +28,7 @@
 
         # ---- 成本保护 ----
         breaker: 3             # 连续判死几次后进冷却
-        cooldownMs: 600000     # 冷却时长（10 分钟），冷却期内不再丢弃重采样
+        cooldownMs: 600000
+        fullScan: true
+        cjkRatio: 0.25
+        scanKeep: 16384     # 冷却时长（10 分钟），冷却期内不再丢弃重采样
