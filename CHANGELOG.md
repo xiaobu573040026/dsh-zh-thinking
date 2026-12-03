@@ -7,6 +7,22 @@
 ### Planned
 - （Roadmap 已清空；下一阶段候选：判定阈值自适应、更多语言的字符集扩展按需添加）
 
+## [0.8.6] — 2026-12-03
+
+### 修复
+
+- **介绍页的数字腐坏**。README 顶部两枚 badge 停在 `version-0.7.3` / `tests-83 passing`，`docs/DETAIL.md` 的命令示例停在"63 个测试"，`docs/xiaohongshu.md` 的自查清单停在"v0.8.4" —— 四处全部改成当前值。这类数字是人工发版最容易漏的地方，漏了等于介绍页在说谎。
+
+### 新增
+
+- `scripts/sync-docs.mjs`：把版本号与测试数同步到 `README.md`（两枚 badge）、`docs/DETAIL.md`（测试数量说明）、`docs/xiaohongshu.md`（自查清单）。幂等，找不到目标就跳过，不阻塞发布。
+- `scripts/release.mjs` 在 bump 之后自动调用它，测试数从 `node --test` 的输出解析（`pass N`）——**以后发版不需要再记得改 badge**。
+- `sync-docs` 内置断言：替换模板里若含未展开的 `$N` 直接抛错。v0.8.5 开发期真的发生过一次——`String.replace` 的回调返回值不会被展开，把 DETAIL 写成了 `npm test $1145$2（…）`。
+
+### 说明
+
+本版本**不改运行时代码**，功能与 v0.8.5 完全一致。
+
 ## [0.8.5] — 2026-12-03
 
 ### 新增

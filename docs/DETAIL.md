@@ -51,7 +51,7 @@ calls 180 / withReasoning 123 / ok 107 / ok-after-retry 1 / gave-up 0
 dsh plugin --profile desktop add github:xiaobu573040026/dsh-zh-thinking
 /zh-thinking           # 会话内斜杠命令：status / on / off
 node bin/report.mjs --last 10
-npm test        # 63 个测试（含 v0.6.0 自动展开状态机 8 项）
+npm test        # 145 个测试（含 v0.6.0 自动展开状态机 8 项）
 ```
 
 `GET /health` · `GET /stats` · `GET /events?limit=N` · `GET|POST /config` · `POST /probe` · `POST /judge` · `GET /export` · `POST /clear`（均以 `/zh-thinking/api` 为前缀）

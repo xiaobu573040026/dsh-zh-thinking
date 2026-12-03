@@ -11,6 +11,7 @@
  *   1. 校验    node --test（若有 test/）+ node --check 全部入口
  *   2. bump    package.json 的 version
  *   3. 记账    CHANGELOG.md 把 [Unreleased] 之下插入本次版本小节
+ *   3.5 同步    scripts/sync-docs.mjs 把版本号/测试数同步到 README badge 与 docs
  *   4. 打包    releases/<name>-v<version>.zip（排除 .git/node_modules/vendor/.state/releases）
  *   5. 提交    chore(release): v<version>
  *   6. 打标    git tag -a v<version>
@@ -79,11 +80,14 @@ function run(cmd, args, opts = {}) {
 const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 // ── 1. 校验 ────────────────────────────────────────────────────────────────
+let testPass = null; // 发布后同步到 README badge 与 docs
 if (fs.existsSync(path.join(ROOT, "test"))) {
   log("跑测试 node --test");
   try {
     const out = run(process.execPath, ["--test"]);
     console.log(out.split(/\r?\n/).filter(Boolean).slice(-6).join("\n"));
+    const passMatch = out.match(/^.{0,3}pass (\d+)$/m);
+    if (passMatch) testPass = passMatch[1];
   } catch (e) {
     console.log(String(e.stdout || "").split(/\r?\n/).filter(Boolean).slice(-12).join("\n"));
     throw new Error("测试未全绿，已中止发布");
@@ -103,6 +107,18 @@ if (dryRun) {
 pkg.version = version;
 fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, "utf8");
 log(`version → ${version}`);
+
+// ── 2.5 文档同步 ───────────────────────────────────────────────────────────
+// 版本号与测试数是人工发版最容易漏的两处（漏了等于介绍页在说谎），交给脚本改。
+const syncDocs = path.join(ROOT, "scripts", "sync-docs.mjs");
+if (fs.existsSync(syncDocs)) {
+  try {
+    const out = run(process.execPath, [syncDocs, version, ...(testPass ? [testPass] : [])]);
+    if (out.trim()) console.log(out.trim());
+  } catch (e) {
+    console.log(`文档同步失败（不阻塞发布）：${e.message}`);
+  }
+}
 
 // ── 3. CHANGELOG ──────────────────────────────────────────────────────────
 const changelogPath = path.join(ROOT, "CHANGELOG.md");
