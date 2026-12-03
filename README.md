@@ -18,6 +18,7 @@
 - [为什么"只写提示词"不行](#为什么只写提示词不行)
 - [工作原理](#工作原理)
 - [和已有的开源方案比](#和已有的开源方案比)
+- [依据与可复现实验](docs/EVIDENCE.md)（判据凭什么这么定）
 - [功能详解](#功能详解)
 - [安装](#安装)
 - [配置](#配置)
@@ -168,6 +169,8 @@ ctx.on("llm/stream", (options, next) => enforce(options, next))
 | 成本熔断 | — | — | — | — | **有** |
 
 诚实说明：本插件的思路**站在前面几个项目的数据上**（尤其 zh-yayan 的"首句是唯一强预测因子"），如果只需要"劝一劝 + 零成本"，它们更合适；如果你受够了"劝不动的那些次"，就换本插件。
+
+每个判据、每个阈值是怎么定下来的（19360 条真实思考全文、五次形制对照、两个反例实验、以及诚实的"还没解决清单"），见 [docs/EVIDENCE.md](docs/EVIDENCE.md)。
 
 ---
 
@@ -384,6 +387,8 @@ retry=319（其中全文终审 167）  cooldown=232
 
 ---
 
+还有四条**已知未解问题**（空思考块归因、重采样成功率偏低、长会话 A/B 未做、engines 上界未复核），见 [docs/EVIDENCE.md 第 7 节](docs/EVIDENCE.md#7-还没解决的诚实清单)。
+
 ## FAQ
 
 **Q：会不会把我的回答吞掉？**
@@ -419,24 +424,26 @@ dsh-zh-thinking/
 ├── bin/
 │   └── report.mjs      # 命令行统计
 ├── test/
-│   ├── gate.test.mjs   # 闸门行为 + 判定语义（含熔断）
-│   ├── stats.test.mjs  # 聚合与 API
-│   ├── config.test.mjs # 配置优先级与夹紧
-│   ├── client.test.mjs # 客户端入口/渲染/判定回归（钉住真实 DOM 采样）
-│   ├── v050.test.mjs   # v0.5.0 新功能：explain / 新统计字段 / 4 条新 API / 斜杠命令
-│   ├── autexpand-v060.test.mjs  # v0.6.0 自动展开状态机：增量展开/冷却/用户收起/完成收起
-│   └── v073.test.mjs   # v0.7.3：日文假名判定 / retryHint 样本 / byModel 空思考率与重采样成功率
-│   └── v074.test.mjs   # v0.7.4：韩文谚文判定 / keepDroppedSample 开关行为 / recent 全文透传
-│   ├── v080.test.mjs   # v0.8.0：全文终审（块尾拦下+重采样）/ 中文密度防线 / retryHint 分级 / 配置归一
-│   ├── v084.test.mjs   # v0.8.3：/judge 带 final 终审对象 / 开头与终审可不同
-│   ├── v084b.test.mjs  # v0.8.4：recent 透传 fullWhy / 诊断数值规整 / CLI 报告端到端
-│   ├── v081.test.mjs   # v0.8.1：fullRetries 聚合与 byModel 分桶 / 带 stage:full 的 /stats 不再 500
-│   ├── v081b.test.mjs  # v0.8.1：句级终审 —— 中文技术思考不误杀 / 中文开头+英文段仍拦 / 代码块跳过
-│   └── v083.test.mjs   # v0.8.2：终审判据定稿 —— 汉字护栏与边界 / 双判据两个方向 / 短样本取舍 / 诊断字段
+│   ├── gate.test.mjs            # 闸门行为 + 判定语义（含熔断）
+│   ├── stats.test.mjs           # 聚合与 API
+│   ├── config.test.mjs          # 配置优先级与夹紧
+│   ├── client.test.mjs          # 客户端入口/渲染/判定回归（钉住真实 DOM 采样）
+│   ├── v050.test.mjs            # v0.5.0：explain / 新统计字段 / 4 条新 API / 斜杠命令
+│   ├── autexpand-v060.test.mjs  # v0.6.0：自动展开状态机（增量展开/冷却/用户收起/完成收起）
+│   ├── v073.test.mjs            # v0.7.3：日文假名判定 / retryHint 样本 / byModel 空思考率
+│   ├── v074.test.mjs            # v0.7.4：韩文谚文判定 / keepDroppedSample 开关 / recent 全文透传
+│   ├── v080.test.mjs            # v0.8.0：全文终审（块尾拦下+重采样）/ 中文密度防线 / retryHint 分级
+│   ├── v081.test.mjs            # v0.8.1：fullRetries 聚合与 byModel 分桶 / 带 stage:full 的 /stats 不再 500
+│   ├── v081b.test.mjs           # v0.8.1：句级终审 —— 中文技术思考不误杀 / 中文开头+英文段仍拦 / 代码块跳过
+│   ├── v083.test.mjs            # v0.8.2：终审判据定稿 —— 汉字护栏与边界 / 双判据两个方向 / 短样本取舍
+│   ├── v084.test.mjs            # v0.8.3：/judge 带 final 终审对象 / 开头与终审可不同
+│   └── v084b.test.mjs           # v0.8.4：recent 透传 fullWhy / 诊断数值规整 / CLI 报告端到端
 ├── docs/
+│   ├── EVIDENCE.md     # 判据依据与可复现实验（19360 条真实思考全文校准，含已知未解清单）
 │   ├── DETAIL.md       # 插件市场详情页文案
 │   ├── xiaohongshu.md  # 小红书风格介绍（长/短两版）
-│   └── PUBLISH.md      # 发布清单：仓库描述、topics、Release notes
+│   ├── PUBLISH.md      # 发布清单：仓库描述、topics、Release notes
+│   └── RELEASE.md      # 发布手册：SemVer 约定与发布后复核
 ├── cordis.patch.yml    # bundle patch（默认配置）
 ├── package.json
 ├── CHANGELOG.md
