@@ -207,7 +207,7 @@ ctx.on("llm/stream", (options, next) => enforce(options, next))
 | **总览** | 四张 KPI 卡（拦下的英文 / 首句即中文率 / 最终中文率 / 丢弃字符）+ **24 小时分布** + **近 7 天趋势**两张柱状图（柱高=调用量，色=中文率：绿 100% / 黄 ≥50% / 红更低）+ 英文开场 Top 榜 + **按模型统计**（provider/model 分组的调用数与中文率） |
 | **设置** | 可折叠分组：强制闸门（gate / prompt / command / fullScan 全文终审）、自动展开（开关 + auto/all/live/off 四模式）、判定参数（probeChars / minHan / maxAttempts / cjkRatio 密度阈值 / scanKeep 终审上限）、熔断与日志（breaker / cooldownMs 秒 / 实时连续判死与冷却剩余 / log）——**保存后下一次模型调用即生效，不用重启** |
 | **事件** | 最近 30 条关键事件（重采样 / 熔断 / 成功 / 异常），按类型着色，带时间与样本 |
-| **工具** | **判定测试**（粘一段文本看 verdict + 理由，零模型调用）、**导出全部事件 JSON**、**清空事件日志**（二次确认，自动归档） |
+| **工具** | **判定测试**（粘一段文本同时看「开头判定」与「全文终审」两个结论 + 理由，零模型调用，v0.8.3）、**导出全部事件 JSON**、**清空事件日志**（二次确认，自动归档） |
 
 管理面板里的开关控件与 DSH 原生设置样式一致（无描边胶囊开关按钮，`role="switch"`）。所有开关保存后下一次调用即生效（插件每秒最多重读一次 `config.json`）。
 
@@ -290,7 +290,7 @@ dsh plugin --profile desktop add file:D:/Repos/dsh-zh-thinking
 | GET/POST | `/zh-thinking/api/config` | 读/写配置（POST 只接受白名单键） |
 | POST | `/zh-thinking/api/probe` | 客户端上报 DOM 摘要，追加 `probe.jsonl` |
 | GET | `/zh-thinking/api/health` | 健康检查：版本、stateDir、runtime、闸门状态（v0.5.0 新增） |
-| POST | `/zh-thinking/api/judge` | `{text}` → verdict + 解释 + 计数（v0.5.0 新增，零模型调用） |
+| POST | `/zh-thinking/api/judge` | `{text}` → 开头判定 verdict + 解释 + 计数，另带 `final`（全文终审对象，v0.8.3）；零模型调用 |
 | GET | `/zh-thinking/api/export` | 下载全部事件的 JSON（v0.5.0 新增） |
 | POST | `/zh-thinking/api/clear` | `{confirm:true}` 归档并清空事件日志（v0.5.0 新增） |
 
@@ -412,6 +412,7 @@ dsh-zh-thinking/
 │   └── v073.test.mjs   # v0.7.3：日文假名判定 / retryHint 样本 / byModel 空思考率与重采样成功率
 │   └── v074.test.mjs   # v0.7.4：韩文谚文判定 / keepDroppedSample 开关行为 / recent 全文透传
 │   ├── v080.test.mjs   # v0.8.0：全文终审（块尾拦下+重采样）/ 中文密度防线 / retryHint 分级 / 配置归一
+│   ├── v084.test.mjs   # v0.8.3：/judge 带 final 终审对象 / 开头与终审可不同
 │   ├── v081.test.mjs   # v0.8.1：fullRetries 聚合与 byModel 分桶 / 带 stage:full 的 /stats 不再 500
 │   ├── v081b.test.mjs  # v0.8.1：句级终审 —— 中文技术思考不误杀 / 中文开头+英文段仍拦 / 代码块跳过
 │   └── v083.test.mjs   # v0.8.2：终审判据定稿 —— 汉字护栏与边界 / 双判据两个方向 / 短样本取舍 / 诊断字段
@@ -443,7 +444,7 @@ npm run report    # 真实运行统计
 ## Roadmap
 
 - [x] 按 provider/model 分组统计（v0.5.0 已实现 `byModel`）
-- [x] 事件导出 / 清空 / 判定测试工具（v0.5.0 已实现 `/export` `/clear` `/judge`）
+- [x] 事件导出 / 清空 / 判定测试工具（v0.5.0 已实现 `/export` `/clear` `/judge`；v0.8.3 判定测试同时显示开头判定与全文终审，判据可自查）
 - [x] 界面主题自适应（v0.5.0 改用 `--dsw-alias-*` token，亮暗通吃）
 - [x] 面板里直接看"被丢弃样本"的原文（v0.7.4 已实现 `keepDroppedSample` 隐私开关，默认关，开启后事件"全文展开"）
 - [x] `expandMode: smart` 的替代方案——v0.6.0 的 `auto` 已用增量状态机实现"流式展开/完成收起/用户覆盖优先"

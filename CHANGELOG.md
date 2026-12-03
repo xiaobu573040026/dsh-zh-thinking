@@ -7,6 +7,16 @@
 ### Planned
 - （Roadmap 已清空；下一阶段候选：判定阈值自适应、更多语言的字符集扩展按需添加）
 
+## [0.8.3] — 2026-12-03
+
+### 判定测试可自查终审结论
+
+v0.8.2 把终审判据换成「汉字护栏 + 字符/行双占比」，但面板的判定测试只显示开头结论。用户遇到"中文思考被丢弃"时，无法分辨是密度防线拦的、终审拦的、还是模型真的写了英文 —— 判据不能自查就等于没修好。
+
+- `POST /zh-thinking/api/judge` 响应新增 `final`（全文终审对象：`verdict` / `why` / `han` / `hanRatio` / `latinLetters` / `englishShare` / `englishLineShare` / `englishLines` / `lines` / `cleanLength`）。
+- 面板「工具 → 判定测试」显示两段：**开头判定**（原 verdict + action + reasons）与**全文终审**（verdict + 汉字数与占比 + 纯英文句字符占比与行占比 + `why`），分隔线隔开。
+- 新增 `test/v084.test.mjs` 5 条：`final` 字段齐全、开头判 latin 而终审放行（护栏生效）、全英文两判定一致、短文本终审放行、`minHan` 口径。测试 136 → 141。
+
 ## [0.8.2] — 2026-12-03
 
 ### 终审判据定稿：用真实思考全文校准，误杀归零
