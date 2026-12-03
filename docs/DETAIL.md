@@ -1,6 +1,6 @@
 # dsh-zh-thinking · 详情
 
-**一句话**：在 `llm/stream` 上拦住思考的英文开头——整段丢弃、点名样本重采样，只把中文思考送给你。日文假名思考同样拦（v0.7.3），韩文谚文思考亦然（v0.7.4）。v0.8.0 全文终审：开头中文、正文英文的思考照样整段拦下重采样，不降智、不失真。附 v0.6.0 增量自动展开（流式展开/完成收起/不跳图标）、四标签中文思考控制台、斜杠命令与数据工具。（v0.8.0）
+**一句话**：在 `llm/stream` 上拦住思考的英文开头——整段丢弃、点名样本重采样，只把中文思考送给你。日文假名思考同样拦（v0.7.3），韩文谚文思考亦然（v0.7.4）。v0.8.0 全文终审：开头中文、正文英文的思考照样整段拦下重采样，不降智、不失真。v0.8.1 把终审判据换成句级英文占比，满屏标识符/路径/命令的技术性中文思考不再被误杀。（v0.8.1）附 v0.6.0 增量自动展开（流式展开/完成收起/不跳图标）、四标签中文思考控制台、斜杠命令与数据工具。
 
 ---
 
@@ -15,7 +15,7 @@
 
 | 部分 | 位置 | 作用 |
 | --- | --- | --- |
-| 闸门 | host `llm/stream` waterfall | 扣住 reasoning 开头 ≤ `probeChars` 干净字符 → 判 `cjk/latin/pending/exhausted`（假名/谚文主导判 latin，v0.7.3/0.7.4；汉字占比 < `cjkRatio` 不认中文，v0.8.0）→ `latin` 时 `iter.return()` 丢弃整次流并浅拷贝 options 重发（deep-frozen 不可原地改），重发指令分级点名（v0.7.3/v0.8.0）→ `cjk` 时挂起到块尾做**全文终审**（fullScan，正文未流出即可整段替换）→ 只透传放行的结果 |
+| 闸门 | host `llm/stream` waterfall | 扣住 reasoning 开头 ≤ `probeChars` 干净字符 → 判 `cjk/latin/pending/exhausted`（假名/谚文主导判 latin，v0.7.3/0.7.4；汉字占比 < `cjkRatio` 不认中文，v0.8.0）→ `latin` 时 `iter.return()` 丢弃整次流并浅拷贝 options 重发（deep-frozen 不可原地改），重发指令分级点名（v0.7.3/v0.8.0）→ `cjk` 时挂起到块尾做**全文终审**（fullScan；v0.8.1 句级判据：跳过代码块、按换行与中文句末标点切句，正文过半字符落在零汉字英文句上、且英文字母 ≥100 才判英文主导，正文未流出即可整段替换）→ 只透传放行的结果 |
 | 自动展开 | client `MutationObserver` + `requestAnimationFrame` | v0.6.0 增量状态机：文本变化时 rAF 合帧立即展开（≈16ms），稳定 1800ms 视为完成并延迟 320ms 收起；click 冷却 260ms + programmatic 标记防图标跳动；用户手动收起后不再自动展开；`expandMode` 四模式（默认 `auto`）。命中 DOM 摘要回传 `probe.jsonl` |
 | 控制台 | client `settings.section` + `settings.general.item` | 四标签（总览/设置/事件/工具）theme-token 界面：4 KPI + 24h/近7天分布 + 英文开场 Top + 按模型统计（含空思考率与重采样成功率，v0.7.3）+ 实时冷却；事件标签可展开被丢弃思考全文（keepDroppedSample 开启，v0.7.4）；常规设置页另有快捷开关 |
 | 判定解释 | `judge.explain()` + `POST /judge` | 对任意文本给出 verdict + 中文理由 + 动作，可在控制台"工具"标签里现场测试判定阈值 |
@@ -27,6 +27,7 @@
 - 熔断：连续 `breaker`(3) 次判死进 `cooldownMs`(10min) 冷却，期间不再丢弃重采样；
 - 中文首句零额外请求（仅开头判定延迟，毫秒级）；英文首句多一次请求，被丢弃那次 token 不进对话；
 - 全文终审默认开（v0.8.0）：中途转英文会被拦——只在 reasoning 块内多扣，正文与工具调用零改动，判中文后整块一次性放行；`fullScan: false` 一键退回只看开头；
+- 终审误杀防线（v0.8.1）：句级英文占比为主判据，兜底只在汉字 <40 且占比 <8% 时生效（实测 87 汉字的技术中文思考占比 22.5%，用 25% 阈值会误杀）；终审判死事件带 `fullWhy` 诊断（`why` / 汉字数与占比 / 英文句占比 / 切句数），误杀可就地取证；
 - 模型返回**空思考块**（有 block-start 但无 reasoning-delta）v0.5.0 单列为 `empty-reasoning` 事件，不再混进 `inconclusive`；
 - 熔断状态（连续的判死次数/冷却剩余）从闭包装进 runtime，控制台与 `/health` 实时可读；
 - 不 import 任何 `@deepseek-ai/dsh-*`，全部依赖走宿主 loader。

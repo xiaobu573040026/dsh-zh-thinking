@@ -128,9 +128,9 @@ v0.6.0，五个功能，一个插件（界面重设计 + 功能扩展 + 丝滑�
 | 纯英文（0 汉字 + ≥6 英文词 + ≥24 字母） | `latin` | 丢弃 + 重采样 |
 | 窗口耗尽仍无结论（`exhausted`）或判不出（`pending`） | — | 放行（fail-open，绝不卡死思考流） |
 
-**全文终审（v0.8.0，默认开）**：`cjk` 判出后思考块尚未流出任何正文——插件继续扣住 chunk 直到 `block-end(reasoning)`，此刻整段思考都在缓冲区里，用 `fullVerdict()` 对全文再判一次：汉字占比 < `cjkRatio` 且英文字母 ≥ 100 → 英文主导 → 整段丢弃重采样（事件记 `stage: "full"`）。这补掉了 v0.7.x 的最大漏洞：**开头摆几个中文字、正文全程英文**的思考照样被拦。判为中文 → 一次性放行整块，正文无残缺、无重复。重采样指令也分两级（`retryHint(sample, stage)`）：开头判死说"以英文开头"，终审判死说"中途大段转成了英文，不允许只开头摆几个中文字"。
+**全文终审（v0.8.0，默认开）**：`cjk` 判出后思考块尚未流出任何正文——插件继续扣住 chunk 直到 `block-end(reasoning)`，此刻整段思考都在缓冲区里，用 `fullVerdict()` 对全文再判一次（v0.8.1 判据：跳过围栏代码块，按换行与中文句末标点切句，**正文过半字符落在"零汉字、≥6 英文词"的句子上** → 英文主导）→ 整段丢弃重采样（事件记 `stage: "full"`）。这补掉了 v0.7.x 的最大漏洞：**开头摆几个中文字、正文全程英文**的思考照样被拦。判为中文 → 一次性放行整块，正文无残缺、无重复。重采样指令也分两级（`retryHint(sample, stage)`）：开头判死说"以英文开头"，终审判死说"中途大段转成了英文，不允许只开头摆几个中文字"。
 
-典型结果：`"思考Quoting mangled. Let me write a small .sh"` → 汉字只有 2 个（"思考"），英文词 7 个 → `latin`；`"我先看下这个报错"` → 汉字 7 个 → `cjk`；`"好的，我来 let me analyze the structure..."` → 汉字 4 个但占比 <25% → 走终审 → `latin`（v0.8.0 前会被放行）。
+典型结果：`"思考Quoting mangled. Let me write a small .sh"` → 汉字只有 2 个（"思考"），英文词 7 个 → `latin`；`"我先看下这个报错"` → 汉字 7 个 → `cjk`；`"好的，我来分析。Let me first check the schema and then examine all the API endpoints…"` → 按句切分后英文句占正文 95% → 终审判 `latin`（v0.8.0 前会被放行）；`"我需要先修 stats.js 的自增，问题是 stats.fullRetries 这个变量不存在…"` → 每个句子都含大量汉字 → 终审放行（v0.8.0 曾因汉字占比 23% 误杀，v0.8.1 修正）。
 
 ### 2. 闸门（`lib/index.js`，`llm/stream` waterfall）
 
@@ -139,7 +139,7 @@ ctx.on("llm/stream", (options, next) => enforce(options, next))
 ```
 
 - 扣住开头 chunk：`block-start(reasoning)` → 记 index；`reasoning-delta` → 攒文本跑判定；reasoning 结束或**任何非 reasoning 块**出现 → 立即放行（fail-open，绝不扣住可见输出）。
-- **全文终审（v0.8.0）**：判成 `cjk` 时不立即放行——继续扣到 `block-end(reasoning)`（此刻全文都在缓冲区，正文一字未流出），对全文做语言占比终审；英文主导 → 整段丢弃重采样，中文 → 块尾一次性放行。`fullScan: false` 可退回 v0.7.x 的"只看开头"行为。
+- **全文终审（v0.8.0）**：判成 `cjk` 时不立即放行——继续扣到 `block-end(reasoning)`（此刻全文都在缓冲区，正文一字未流出），对全文做句级英文占比终审（v0.8.1 判据）；英文主导 → 整段丢弃重采样，中文 → 块尾一次性放行。`fullScan: false` 可退回 v0.7.x 的"只看开头"行为。
 - 判成 `latin` 且还有预算：`iter.return()` 中断这次上游流 → 浅拷贝一份 `options`、把硬指令追加到 `system`（v0.7.3 起硬指令会**点名被丢弃思考的英文开头样本**，针对性反馈比泛泛禁令的重采样成功率更高）、**重新起一次请求** → 只把重采样后的 chunk 透传给下游。
 - 重发时挂 `Symbol.for("dsh-zh-thinking.re-entry")` + `AsyncLocalStorage` 双重防重入——否则会自己拦自己，无限递归。
 - 宿主给 agent-loop 的请求是 **deep-frozen** 的（直接改会抛），所以必须克隆对象，不能原地改。
@@ -272,8 +272,8 @@ dsh plugin --profile desktop add file:D:/Repos/dsh-zh-thinking
 | `cooldownMs` | `600000` | 冷却时长（10 分钟） |
 | `command` | `true` | 注册 `/zh-thinking [status\|on\|off]` 斜杠命令 |
 | `keepDroppedSample` | `false` | **隐私开关（v0.7.4）**：开启后 retry/熔断事件额外存被丢弃思考的全文（≤4096 字符），仅供面板"事件"标签展开查看；关闭时只存 160 字符摘要 |
-| `fullScan` | `true` | **全文终审（v0.8.0）**：中文判出后不立即放行，继续扣到整个 reasoning 块结束，对全文做语言占比终审——专拦"开头几句中文、正文大段英文"；代价是多扣几百到几 KB 的 token 延迟（块尾一次性下发，不增加请求数） |
-| `cjkRatio` | `0.25` | **中文密度阈值（v0.8.0）**：窗口内汉字占比低于此值不认中文（0=关闭密度防线），防"套话掩护英文正文"；中文夹少量英文术语不受影响 |
+| `fullScan` | `true` | **全文终审（v0.8.0）**：中文判出后不立即放行，继续扣到整个 reasoning 块结束，对全文做句级英文占比终审——专拦"开头几句中文、正文大段英文"；代价是多扣几百到几 KB 的 token 延迟（块尾一次性下发，不增加请求数）。终审判死的事件带 `fullWhy` 诊断（汉字数与占比、英文句占比），误杀可取证 |
+| `cjkRatio` | `0.25` | **中文密度阈值（v0.8.0）**：开头探测窗内汉字占比低于此值不认中文（0=关闭密度防线），防"套话掩护英文正文"；终审主判据是句级英文占比，不受此值影响 |
 | `scanKeep` | `16384` | 全文终审的累计窗口上限（字符），超出按已有文本判定 |
 
 > 面板里改的 `gate` / `autoExpand` / `expandMode` / 判据参数**下一次模型调用即生效**；
@@ -358,6 +358,7 @@ retries=1  discardedChars=125
 - **token 开销账（面板显示的是估算）**：闸门本身每请求固定 ~200 token 提示词（系统分节 + 重采样提示），占不认识中文成本的用户大头；被丢弃的英文思考按 ~0.75 token/字符估算折算（中文 1 字/token、英文 4 字符/token 混合口径），总览页显示"丢弃思考 ≈Nk 字符 ≈N tok（估算）"。原则是**自然省 token**——丢弃英文重采样本身避免了"英文思考 + 中文回答"的双倍输出，没有为省而砍功能。
 - **判定即停，不囤积**：开头判定只读前 ~2K 字符（`SAMPLE_KEEP` 上限）；`fullScan` 的全文终审窗口上限是 `scanKeep`（默认 16K，可调 2K–64K），且**只在 reasoning 块内多扣**，正文与工具调用永不扣留——判出中文后整块一次性放行，正文无残缺。
 - **中途转英文**：v0.8.0 起默认拦截——`fullScan` 全文终审专杀"开头中文、正文英文"（这是真实使用中最高频的漏网形态）；预算敏感场景可关（`fullScan: false`）退回 v0.7.x 行为。多扣的只是 reasoning 块内的下发延迟，请求数与正文不变。
+- **技术性中文思考不误杀（v0.8.1）**：终审判据是**句级英文占比**而非全文汉字占比——满屏标识符、路径、命令的中文长思考（`stats.fullRetries`、`fs.readFileSync`、`/zh-thinking/api/stats`）不会被判成英文；被丢弃的事件带 `fullWhy` 诊断，误杀可就地取证。
 - **`reasoningEffort: off` / 无 reasoning 的路由不介入**：没 thinking 就没得判。
 - **不 import 任何 `@deepseek-ai/dsh-*` 包**：这些包由宿主 loader 解析，插件自带 node_modules 反而会崩。
 - **零第三方依赖**：全部是 node 内置模块 + 相对导入，不需要 `pnpm install`、不需要 schemastery，装进 profile 就能跑。
@@ -395,7 +396,7 @@ retries=1  discardedChars=125
 dsh-zh-thinking/
 ├── lib/
 │   ├── index.js        # 插件主体：提示词小节 + llm/stream 闸门 + 事件日志 + API 挂载 + /zh-thinking 命令
-│   ├── judge.js        # 纯函数语言判定（剥代码/路径/URL 后数汉字与英文词）+ 假名（v0.7.3）+ 谚文（v0.7.4）+ 中文密度阈值（v0.8.0）+ fullVerdict() 全文终审 + explain() + retryHint(sample, stage)
+│   ├── judge.js        # 纯函数语言判定（剥代码/路径/URL 后数汉字与英文词）+ 假名（v0.7.3）+ 谚文（v0.7.4）+ 中文密度阈值（v0.8.0）+ fullStats()/fullVerdict() 句级终审（v0.8.1）+ explain() + retryHint(sample, stage)
 │   ├── api.js          # /zh-thinking/api/* 八条路由（stats/events/config/probe/health/judge/export/clear）
 │   ├── stats.js        # 事件聚合（中文率、Top 开场词、24h、7日、按模型含空思考率与重采样成功率、recent、配置快照）
 │   └── client.js       # 客户端半：自动展开 + 四标签控制台（theme-token 样式，ModuleLoader 形态，无 JSX）
@@ -410,7 +411,9 @@ dsh-zh-thinking/
 │   ├── autexpand-v060.test.mjs  # v0.6.0 自动展开状态机：增量展开/冷却/用户收起/完成收起
 │   └── v073.test.mjs   # v0.7.3：日文假名判定 / retryHint 样本 / byModel 空思考率与重采样成功率
 │   └── v074.test.mjs   # v0.7.4：韩文谚文判定 / keepDroppedSample 开关行为 / recent 全文透传
-│   └── v080.test.mjs   # v0.8.0：全文终审（块尾拦下+重采样）/ 中文密度防线 / retryHint 分级 / 配置归一
+│   ├── v080.test.mjs   # v0.8.0：全文终审（块尾拦下+重采样）/ 中文密度防线 / retryHint 分级 / 配置归一
+│   ├── v081.test.mjs   # v0.8.1：fullRetries 聚合与 byModel 分桶 / 带 stage:full 的 /stats 不再 500
+│   └── v081b.test.mjs  # v0.8.1：句级终审 —— 中文技术思考不误杀 / 中文开头+英文段仍拦 / 代码块跳过
 ├── docs/
 │   ├── DETAIL.md       # 插件市场详情页文案
 │   ├── xiaohongshu.md  # 小红书风格介绍（长/短两版）
@@ -446,6 +449,7 @@ npm run report    # 真实运行统计
 - [x] 多语言判定：日语（v0.7.3 假名主导即判非中文）+ 韩语（v0.7.4 谚文主导，韩文汉字词混排不误判）
 - [x] 重采样点名反馈（v0.7.3 `retryHint` 带样本）——实测重采样成功率从历史 43.2% 升到 v0.7.3 窗口 100%（3/3，样本量小仅供参考）
 - [x] 中途转英文拦截（v0.8.0 `fullScan` 全文终审 + `cjkRatio` 密度防线）——"开头摆几个中文字、正文全程英文"的真实漏网形态已闭环；"不降智"约束靠纯本地统计 + 块尾终审 + 正文零改动保证
+- [x] 终审误杀治理（v0.8.1 句级英文占比判据 + `fullWhy` 诊断）——真机实测过两段一万多字符的纯中文技术思考被 v0.8.0 全文汉字占比判死，改为结构性判据后不再误杀
 
 ---
 
