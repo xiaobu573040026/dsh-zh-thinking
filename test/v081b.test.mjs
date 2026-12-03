@@ -3,6 +3,11 @@
 // 路径、命令把这些字符都算进 cleanLength，汉字占比被压到 0.25 以下 → 一万多字符的
 // 中文思考被整段丢弃重采样（events.jsonl 里 discarded=11835 / 10471 两条即为实例）。
 // v0.8.1 改判据：只有「正文过半字符落在零汉字、≥6 英文词的正文行」才判英文主导。
+// v0.8.2 再加两条护栏（真机 19360 条 reasoning 全文验证：真英文 99.4% 拦下、中文误杀 0）：
+//   ① 汉字 ≥200 一律放行；
+//   ② 除字符占比外还要行占比 ≥0.7 —— 少数超长英文行无法单靠字符占比翻盘。
+// 因此下面第 40/92 行的用例形态从「1 中 + 2 英（3 行、行占比 0.67）」改为真实的多行英文形态，
+// 而「极短样本夹花」被显式记为已知取舍（宁漏勿杀），见 v083.test.mjs。
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -44,8 +49,14 @@ test("fullVerdict: 中文开头 + 大段英文段落仍判 latin（用户报的�
     "Let me first examine the database schema and understand how the migration system works in this project. The main issue here is that the connection pool is not being released properly when an error occurs during the transaction.",
     "",
     "I should check the transaction middleware to see if it properly handles rollback on failure. Looking at the code, it seems the catch block only logs the error but does not call rollback at all.",
+    "",
+    "The retry logic also needs a second look because it might swallow errors silently and make the failure invisible in production logs.",
+    "",
+    "Let me also verify how the pool is created at startup and whether the max connections setting is applied before the first query runs.",
   ].join("\n");
-  assert.equal(fullVerdict(text), "latin");
+  const r = fullStats(text);
+  assert.equal(r.verdict, "latin", `期望 latin，实际 ${r.verdict}（${r.why}）`);
+  assert.ok(r.englishLineShare >= 0.7, `英文行占比应 ≥0.7，实际 ${r.englishLineShare}`);
 });
 
 test("fullVerdict: 全英文思考判 latin", () => {
@@ -82,22 +93,33 @@ test("fullStats: 给出可证伪的诊断（why / 行级占比 / 汉字占比）
   assert.ok(good.englishShare < 0.5);
 });
 
-test("fullVerdict: cjkRatio=0 时兜底判据关闭，只剩行级判据", () => {
+test("fullStats: cjkRatio 只作用于开头密度防线，不影响全文终审判据", () => {
   const text =
-    "我先梳理一下思路。\n\nLet me check the connection pool and the transaction middleware to see whether rollback is called on every failure path in this module. I need to verify the retry logic as well because it might swallow errors silently.";
-  // 行级判据独立于 cjkRatio，仍然拦下
-  assert.equal(fullVerdict(text, { cjkRatio: 0 }), "latin");
+    "我先梳理一下思路。\n\n" +
+    "Let me check the connection pool and the transaction middleware to see whether rollback is called on every failure path in this module.\n\n" +
+    "I need to verify the retry logic as well because it might swallow errors silently and hide the failure.\n\n" +
+    "The pool creation at startup also matters, especially whether max connections is applied before the first query runs.";
+  // 开头 classify 用 cjkRatio；终审用行级/字符级英文占比 + 汉字护栏，与 cjkRatio 无关。
+  const base = fullStats(text);
+  const zero = fullStats(text, { cjkRatio: 0 });
+  assert.equal(base.verdict, "latin");
+  assert.equal(zero.verdict, base.verdict, "cjkRatio 不应改变终审结论");
+  assert.equal(zero.englishLineShare, base.englishLineShare);
 });
 
-test("fullVerdict: 「一句中文 + 紧跟一长段英文」且无换行时仍判 latin（句级切分）", () => {
+test("fullVerdict: 「一句中文 + 紧跟一长段英文」在同一行内仍判 latin（句级切分）", () => {
   // v0.8.1 首个行级实现只按行看：整行含汉字 → 被算成中文段 → 漏掉后半段英文。
-  // 现在按中文句末标点再切一刀，英文片段独立参与统计。
-  const oneLine =
+  // 现在按中文句末标点再切一刀，英文片段独立参与统计；但仍有行占比门槛兜底（v0.8.2）。
+  const text =
     "我先从头梳理一遍这个需求，把用户提到的每个要点都拆开，逐条对照现有的实现，确认哪些已经覆盖、哪些还有缺口，然后再动手。" +
-    "Let me first check the database schema and then examine all the API endpoints carefully before deciding on the implementation approach for this task. The response format needs validation and the error paths need proper handling throughout the whole module.";
-  const r = fullStats(oneLine);
+    "Let me first check the database schema and then examine all the API endpoints carefully before deciding on the implementation approach for this task. The response format needs validation and the error paths need proper handling throughout the whole module.\n" +
+    "Let me check the handlers and their error paths next.\n" +
+    "The migration runner also needs a dry-run mode so we can inspect the generated SQL before it touches production.\n" +
+    "Finally I want to add a regression test that reproduces the pool exhaustion bug end to end.";
+  const r = fullStats(text);
   assert.equal(r.verdict, "latin", `期望 latin，实际 ${r.verdict}（${r.why}）`);
   assert.ok(r.englishShare > 0.5, `英文句占比应过半，实际 ${r.englishShare}`);
+  assert.ok(r.englishLineShare >= 0.7, `英文行占比应 ≥0.7，实际 ${r.englishLineShare}`);
 });
 
 test("fullVerdict: 中文句子里夹英文短语不触发句级判据", () => {

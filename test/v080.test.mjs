@@ -181,10 +181,17 @@ const block = makeChunkFactory();
 const HEAD_ZH = "我先从头梳理一遍这个需求，把用户提到的每个要点都拆开，逐条对照现有的实现，确认哪些已经覆盖、哪些还有缺口，然后再动手。";
 const LONG_EN =
   "Let me first check the database schema and then examine all the API endpoints carefully before deciding on the implementation approach for this task. The response format needs validation and the error paths need proper handling throughout the whole module.";
+// v0.8.2 起终审要求「纯英文长行占比 ≥0.7」，单行拼成的样本行数太少会落在已知取舍区（短样本放行）。
+// 机制测试关心的是「能拦下并重采样」，所以用真实的多行英文正文形态。
+const LONG_EN_MULTILINE = [
+  LONG_EN,
+  "I should check the transaction middleware to see if it properly handles rollback on failure and whether the catch block only logs the error.",
+  "The retry logic also needs a second look because it might swallow errors silently and make the failure invisible in production logs.",
+].join("\n");
 const ZH_RETRY = "我重新用中文把整个思路写一遍：先分析数据结构，再确定处理顺序，最后检查边界条件与错误路径，确保实现完整可靠。";
 
 test("fullScan: 中文开头英文正文在块尾被终审拦下并重采样（stage=full）", async () => {
-  const t = install([block(HEAD_ZH + LONG_EN), block(ZH_RETRY)]);
+  const t = install([block(HEAD_ZH + "\n" + LONG_EN_MULTILINE), block(ZH_RETRY)]);
   const chunks = await t.run();
   // 外层流直接走 listener，不经过 mock llm.stream；calls 数的是重采样次数 = 1
   assert.equal(t.calls.length, 1, "应重采样一次");
@@ -224,7 +231,7 @@ test("fullScan=false: 恢复 v0.7.x 行为（中文开头英文正文放行）",
 });
 
 test("密度防线+终审: 套话掩护（少量中文+英文正文）被拦下，判定链路 cjk→全文终审（stage=full）", async () => {
-  const t = install([block("好的，我来 let me analyze the structure of this document " + LONG_EN.repeat(2)), block(ZH_RETRY)]);
+  const t = install([block("好的，我来 let me analyze the structure of this document\n" + LONG_EN_MULTILINE), block(ZH_RETRY)]);
   await t.run();
   assert.equal(t.calls.length, 1, "应重采样一次");
   const evs = events(t.stateDir).filter((e) => e.kind !== "apply");
