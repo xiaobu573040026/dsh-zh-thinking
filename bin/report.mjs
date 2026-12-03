@@ -54,11 +54,37 @@ console.log(`  重采样次数（事件）        ${stats.retries}`);
 console.log(`  首句中文率               ${pct(stats.firstSentenceChineseRate)}`);
 console.log(`  最终中文率               ${pct(stats.finalChineseRate)}`);
 console.log(`被丢弃的英文思考字符：      ${stats.discardedChars}`);
+// v0.7.0 / v0.8.0 新增口径：空思考块、终审拦截、重采样成功率、丢弃 token 估算
+console.log(`  空思考块                 ${stats.emptyReasoning}`);
+console.log(`  重采样成功率             ${pct(stats.retrySuccessRate)}`);
+console.log(`  终审拦截（full）         ${stats.fullRetries}`);
+console.log(`  丢弃字符估算 token       ${stats.discardedTokensEst}`);
 
 if (stats.topOpeners.length) {
   console.log("");
   console.log("被丢弃的英文开场 Top：");
   for (const item of stats.topOpeners) console.log(`  “${item.opener} …” ×${item.count}`);
+}
+
+// v0.8.4：按模型分布（选模型时最有用 —— 哪个模型爱用英文思考一眼可见）
+if (stats.byModel.length) {
+  console.log("");
+  console.log("按模型（调用 / 中文 / 空思考 / 重采样 / 终审 / 重采样成功率 / 空思考率）：");
+  for (const m of stats.byModel) {
+    console.log(
+      `  ${String(m.key).padEnd(38)} ${String(m.calls).padStart(6)}  ${String(m.cjk).padStart(5)}  ${String(m.empty).padStart(5)}  ` +
+        `${String(m.retries).padStart(4)}  ${String(m.fullRetries).padStart(4)}  ${pct(m.retryRate).padStart(7)}  ${pct(m.emptyRate).padStart(7)}`,
+    );
+  }
+}
+
+// v0.8.4：近 7 天趋势
+if (stats.daily.length) {
+  console.log("");
+  console.log("近 7 天：");
+  for (const d of stats.daily) {
+    console.log(`  ${d.date}  调用 ${String(d.calls).padStart(5)}  中文 ${String(d.cjk).padStart(5)}  英文 ${String(d.latin).padStart(4)}  空思考 ${String(d.empty).padStart(4)}  中文率 ${pct(d.rate)}`);
+  }
 }
 
 if (showHours) {

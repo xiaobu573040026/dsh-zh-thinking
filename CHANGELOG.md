@@ -7,6 +7,22 @@
 ### Planned
 - （Roadmap 已清空；下一阶段候选：判定阈值自适应、更多语言的字符集扩展按需添加）
 
+## [0.8.4] — 2026-12-03
+
+### 终审诊断闭环 + CLI 报告补全
+
+v0.8.2 起 `index.js` 会在全文终审拦截的事件上写 `fullWhy`（汉字数/汉字占比/纯英文句字符占比/行占比/切句数），v0.8.3 又让 `/judge` 能自查判据 —— 但这两处诊断**都没走到用户实际看的地方**：
+
+- `stats.recent` 没透传 `fullWhy`，面板「事件」标签只能显示"被判死"，显示不出"凭什么判死"；
+- `bin/report.mjs` 还停在 v0.6 的口径，终端里看不到空思考块、终审拦截、重采样成功率、按模型分布、近 7 天趋势。
+
+判据不能落到位就是没修好，所以本版把两处一起补：
+
+- `lib/stats.js`：`recent` 条目新增 `fullWhy`（`verdict` / `han` / `hanRatio` / `englishShare` / `englishLineShare` / `englishLines` / `lines` / `latinLetters` / `cleanLength` / `why`≤300），数值字段一律规整（字符串数字转数字、`null`/`undefined` 归零），无诊断时为 `null` 而非空对象。
+- `lib/client.js`：事件行在 kind 后加「终审」角标（`title` 说明"开头是中文、正文英文主导"）；新增 `.zt-why` 诊断行显示 `汉字 N（占比 X%）· 纯英文句字符 Y% · 行占比 Z%（a/b 行）· why`。新增 `.zt-stage` / `.zt-why` 两条 CSS（全用 `--dsw-alias-*` token 带 fallback）。
+- `bin/report.mjs`：新增「空思考块 / 重采样成功率 / 终审拦截（full）/ 丢弃字符估算 token」四行，新增「按模型」（调用/中文/空思考/重采样/终审/重采样成功率/空思考率，7 列）与「近 7 天」两张表。
+- 新增 `test/v084b.test.mjs` 4 条：`recent` 透传 `fullWhy`、无诊断为 `null`、数值规整与 `why` 截断、CLI 端到端输出（`execFileSync` 跑 `bin/report.mjs` 断言新行与按模型列）。测试 141 → 145。
+
 ## [0.8.3] — 2026-12-03
 
 ### 判定测试可自查终审结论

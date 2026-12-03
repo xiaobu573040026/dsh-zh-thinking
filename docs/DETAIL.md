@@ -19,7 +19,7 @@
 | 自动展开 | client `MutationObserver` + `requestAnimationFrame` | v0.6.0 增量状态机：文本变化时 rAF 合帧立即展开（≈16ms），稳定 1800ms 视为完成并延迟 320ms 收起；click 冷却 260ms + programmatic 标记防图标跳动；用户手动收起后不再自动展开；`expandMode` 四模式（默认 `auto`）。命中 DOM 摘要回传 `probe.jsonl` |
 | 控制台 | client `settings.section` + `settings.general.item` | 四标签（总览/设置/事件/工具）theme-token 界面：4 KPI + 24h/近7天分布 + 英文开场 Top + 按模型统计（含空思考率与重采样成功率，v0.7.3）+ 实时冷却；事件标签可展开被丢弃思考全文（keepDroppedSample 开启，v0.7.4）；常规设置页另有快捷开关 |
 | 判定解释 | `judge.explain()` + `fullStats()` + `POST /judge` | 对任意文本同时给出「开头判定」（verdict + 中文理由 + 动作）与「全文终审」（v0.8.3：verdict + 汉字护栏判定 + 字符/行双占比 + `why`），可在控制台「工具」标签里现场测试判据 |
-| 命令与数据工具 | host `commands.register()` + 8 条 HTTP API | `/zh-thinking status|on|off` 免开界面切闸门；`/health` `/judge` `/export` `/clear` 支持体检、导出 JSON、归档清空事件 |
+| 命令与数据工具 | host `commands.register()` + 8 条 HTTP API + `bin/report.mjs` | `/zh-thinking status\|on\|off` 免开界面切闸门；`/health` `/judge` `/export` `/clear` 支持体检、导出 JSON、归档清空事件；CLI 报告输出空思考块、终审拦截、按模型与近 7 天（v0.8.4） |
 
 ## 安全与成本
 

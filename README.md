@@ -206,7 +206,7 @@ ctx.on("llm/stream", (options, next) => enforce(options, next))
 | --- | --- |
 | **总览** | 四张 KPI 卡（拦下的英文 / 首句即中文率 / 最终中文率 / 丢弃字符）+ **24 小时分布** + **近 7 天趋势**两张柱状图（柱高=调用量，色=中文率：绿 100% / 黄 ≥50% / 红更低）+ 英文开场 Top 榜 + **按模型统计**（provider/model 分组的调用数与中文率） |
 | **设置** | 可折叠分组：强制闸门（gate / prompt / command / fullScan 全文终审）、自动展开（开关 + auto/all/live/off 四模式）、判定参数（probeChars / minHan / maxAttempts / cjkRatio 密度阈值 / scanKeep 终审上限）、熔断与日志（breaker / cooldownMs 秒 / 实时连续判死与冷却剩余 / log）——**保存后下一次模型调用即生效，不用重启** |
-| **事件** | 最近 30 条关键事件（重采样 / 熔断 / 成功 / 异常），按类型着色，带时间与样本 |
+| **事件** | 最近 30 条关键事件（重采样 / 熔断 / 成功 / 异常），按类型着色，带时间与样本；全文终审拦截的事件额外带「终审」角标与诊断行（汉字数/汉字占比/纯英文句字符占比/行占比 + 判定理由，v0.8.4） |
 | **工具** | **判定测试**（粘一段文本同时看「开头判定」与「全文终审」两个结论 + 理由，零模型调用，v0.8.3）、**导出全部事件 JSON**、**清空事件日志**（二次确认，自动归档） |
 
 管理面板里的开关控件与 DSH 原生设置样式一致（无描边胶囊开关按钮，`role="switch"`）。所有开关保存后下一次调用即生效（插件每秒最多重读一次 `config.json`）。
@@ -308,8 +308,8 @@ dsh plugin --profile desktop add file:D:/Repos/dsh-zh-thinking
 
 ```powershell
 cd <插件目录>
-npm test                          # 105 个测试：判定 / 闸门 / 配置优先级 / 统计 / API / 客户端结构 / v0.5–v0.8 全部新功能回归
-node bin/report.mjs --last 10     # 真实运行统计：重采样率、最终中文率、丢弃字符、Top 榜
+npm test                          # 145 个测试：判定 / 闸门 / 配置优先级 / 统计 / API / 客户端结构 / v0.5–v0.8 全部新功能回归
+node bin/report.mjs --last 10     # 真实运行统计：重采样率、最终中文率、空思考块、终审拦截、按模型分布、近 7 天、Top 榜
 ```
 
 `events.jsonl` 里认这几种事件：
@@ -413,6 +413,7 @@ dsh-zh-thinking/
 │   └── v074.test.mjs   # v0.7.4：韩文谚文判定 / keepDroppedSample 开关行为 / recent 全文透传
 │   ├── v080.test.mjs   # v0.8.0：全文终审（块尾拦下+重采样）/ 中文密度防线 / retryHint 分级 / 配置归一
 │   ├── v084.test.mjs   # v0.8.3：/judge 带 final 终审对象 / 开头与终审可不同
+│   ├── v084b.test.mjs  # v0.8.4：recent 透传 fullWhy / 诊断数值规整 / CLI 报告端到端
 │   ├── v081.test.mjs   # v0.8.1：fullRetries 聚合与 byModel 分桶 / 带 stage:full 的 /stats 不再 500
 │   ├── v081b.test.mjs  # v0.8.1：句级终审 —— 中文技术思考不误杀 / 中文开头+英文段仍拦 / 代码块跳过
 │   └── v083.test.mjs   # v0.8.2：终审判据定稿 —— 汉字护栏与边界 / 双判据两个方向 / 短样本取舍 / 诊断字段
@@ -432,7 +433,7 @@ dsh-zh-thinking/
 ## 开发
 
 ```powershell
-npm test          # 105 个测试，纯 node:test，无第三方依赖
+npm test          # 145 个测试，纯 node:test，无第三方依赖
 npm run check     # 六个入口文件的语法检查
 npm run report    # 真实运行统计
 ```
