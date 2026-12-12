@@ -5,24 +5,40 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { classify, fullVerdict, retryHint, analyze } from "../lib/judge.js";
+import { classify, fullVerdict, retryHint, analyze, fullStats } from "../lib/judge.js";
 import { apply } from "../lib/index.js";
 
 // ---------------------------------------------------------------------------
 // 单元：classify 密度防线
 // ---------------------------------------------------------------------------
 
-test("classify: 套话掩护（少量中文 + 英文正文）不再判 cjk", () => {
+test("head 只看汉字数，套话掩护交给块尾终审（v0.11.0 判据换轨）", () => {
   const t = "好的，我来分析一下。Let me analyze the structure of this document carefully and examine all the important details";
-  // v0.9.0：显式钉住 64 窗口 —— 本测试的意图是「密度防线生效」，与探测窗大小无关；
-  // 用库默认值会让测试结果随 DEFAULTS 漂移（v0.9.0 把 probeChars 默认改成 256 后，
-  // 100 字符的这条样本在 classify 里只会 pending，得靠块尾 fullStats+句级英文段判死）。
-  assert.equal(classify(t, { probeChars: 64 }), "latin");
+  // v0.9.0 这条断言是 `classify(t) === "latin"`（密度防线在 head 就判死）。
+  // v0.11.0 撤掉 head 的占比判据：cjkRatio 随文本增长非单调，会让判定依赖 chunk 切法（A-382）。
+  // 现在 head 只回答「有没有中文」（han >= minHan ⇒ cjk，单调），
+  // 「几个汉字 + 大段英文」由块尾 fullStats 用行占比 + 句段判据兜底。
+  // 两层都要断言，否则这条测试就变成"反正放行了"的空话。
+  assert.equal(classify(t, { probeChars: 64 }), "cjk", "head 有汉字就认中文（单调，不看占比）");
+  // 块尾终审对这条**短**样本判 release 是对的：英文只有 95 字符，够不到
+  // 「零汉字 + 字母≥24」（有 6 个汉字）、也够不到「纯英文行 ≥100 字母」与
+  // 「连续英文段 ≥150 字符」两道门槛 —— 证据不足就放行（宁漏勿杀）。
+  // 真正该被块尾拦下的是更长的英文正文，见下一条断言。
+  assert.equal(fullStats(t).verdict, "release", "短样本证据不足，终审应放行");
+  // 注意句末标点：englishRunScan 只认「以 . ! ? 结尾的英文句子段」，
+  // 拼一段没有句号的英文是测不出这条判据的（我第一版就踩了这个坑）。
+  const sentence = "Let me analyze the structure of this document carefully and examine all the important details of the implementation. ";
+  const longer = "好的，我来分析一下。" + sentence.repeat(3);
+  const r2 = fullStats(longer);
+  assert.equal(r2.verdict, "latin", "英文正文够长时，块尾终审必须拦住，实际 " + r2.why);
 });
 
-test("classify: cjkRatio=0 恢复旧行为", () => {
+test("cjkRatio 在 head 阶段已退役：传任何值都不改变 head 判定", () => {
   const t = "好的，我来分析一下。Let me analyze the structure of this document carefully and examine all the important details";
+  // 参数保留只为兼容调用方（面板滑块、旧配置），head 不再读它。
   assert.equal(classify(t, { cjkRatio: 0 }), "cjk");
+  assert.equal(classify(t, { cjkRatio: 0.9 }), "cjk", "占比再严也不该在 head 判死中文");
+  assert.equal(classify(t, { cjkRatio: 0.9, probeChars: 64 }), "cjk");
 });
 
 test("classify: 正常中文思考与中文夹英文术语不受密度防线影响", () => {

@@ -190,9 +190,9 @@ const SAMPLES = {
 
 // 自造样本：验证常规形态稳定（这几条应当是绿的）。
 const SYNTHETIC = ["zhTech", "zhHeadEnBody", "en", "zhShort"];
-// 真实敏感块：已知缺陷，标 todo。修法见 STATUS.md §3.2 P0 第二项。
-// todo 的意义：它会在报告里显式出现「已知有问题」，而不是被 assert.ok(true) 盖成假绿。
-const KNOWN_FRAGILE = ["realT9S189", "realT10S205"];
+// 真实敏感块：v0.11.0 修好之后它们应该全绿。曾经标 todo 的两条现在转成硬断言 ——
+// 如果哪天又红了，说明判据重新引入了分片依赖（不是"已知问题回来了"，是回归）。
+const REAL_FRAGILE = ["realT9S189", "realT10S205"];
 
 async function diffOf(text) {
   const results = [];
@@ -209,15 +209,11 @@ for (const name of SYNTHETIC) {
   });
 }
 
-for (const name of KNOWN_FRAGILE) {
-  test(
-    "分片不变性 · " + name + " · 已知缺陷：真实敏感块会分片依赖",
-    { todo: "A-382：cjkRatio 非单调 + 首次取样点由 chunk 粒度决定；修法待做" },
-    async () => {
-      const d = await diffOf(SAMPLES[name]);
-      assert.ok(d.stable, "分片改变了判定：" + d.detail);
-    },
-  );
+for (const name of REAL_FRAGILE) {
+  test("分片不变性 · " + name + " · 真实敏感块（v0.11.0 修好，现在是硬断言）", async () => {
+    const d = await diffOf(SAMPLES[name]);
+    assert.ok(d.stable, "分片又改变了判定 —— 这是回归，不是已知问题：" + d.detail);
+  });
 }
 
 test("分片不变性 · 每种分片都必须把全部 chunk 交给下游（不许吞流）", async () => {

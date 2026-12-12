@@ -92,7 +92,7 @@ test("/judge 响应带 final 全文终审对象（v0.8.2 判据可在面板自�
   assert.ok(typeof payload.verdict === "string" && payload.verdict.length > 0);
 });
 
-test("/judge: 中文技术思考 —— 开头可能被判 latin，但全文终审必须放行", async () => {
+test("/judge: 套话掩护 —— head 放行（有汉字就认），全文终审必须拦下", async () => {
   // 开头 8 个汉字被海量英文标识符/命令冲淡（密度防线 25% 不达标 → 开头判 latin），
   // 但全文汉字绝对量足够，终审必须放行。这正是 v0.8.2 护栏要解决的问题。
   const text =
@@ -100,7 +100,10 @@ test("/judge: 中文技术思考 —— 开头可能被判 latin，但全文终�
     "before the transaction commits in every branch of this module. Then I will restructure the whole flow so that the retry logic " +
     "does not swallow errors silently and the final answer stays accurate for the user.";
   const payload = await judge(text);
-  assert.equal(payload.verdict, "latin", "开头密度防线应判 latin（汉字占比过低）");
+  // v0.11.0：head 撤掉占比判据（cjkRatio 非单调，会让判定依赖 chunk 切法，见 A-382）。
+  // 现在 head 只回答「有没有中文」—— 8 个汉字就够了，所以判 cjk；
+  // 「8 个汉字 + 200 字符英文」这种套话掩护改由块尾终审拦。
+  assert.equal(payload.verdict, "cjk", "head 有汉字就认中文（单调）");
   // v0.9.0 修法 E 起：终审从 release 改成 latin。原注释说「全文汉字绝对量足够」，
   // 但本样本只有 8 个汉字 —— 够不到 FULL_HAN_GUARD=200，v0.8.2 的护栏并不覆盖它。
   // 它当时能 release，是因为那时**没有**句段判据（英文句段不足 → 放行）。
