@@ -41,9 +41,21 @@ calls 180 / withReasoning 123 / ok 107 / ok-after-retry 1 / gave-up 0
 
 ## 配置
 
-`enabled` `prompt` `gate` `command(true)` `probeChars(64)` `minHan(3)` `maxAttempts(2)` `skipPurposes` `log` `stateDir` `autoExpand` `expandMode(auto|all|live|off，默认 auto)` `breaker(3)` `cooldownMs(600000)`
+`enabled` `prompt` `gate` `command(true)` `probeChars(256，v0.9.0 起；原 64)` `minHan(3)` `maxAttempts(2)` `skipPurposes` `log` `stateDir` `autoExpand` `expandMode(auto|all|live|off，默认 auto)` `breaker(3)` `cooldownMs(600000)` `fullScan(true)` `cjkRatio(0.25)` `scanKeep(16384)` `dryRun(false，v0.10.0)`
 
 面板保存值写 `<stateDir>/config.json`，优先级高于 `cordis.patch.yml`；除装配级开关外**下一次调用即生效**。
+
+## v0.9.0 / v0.10.0 变在哪（这两版不改机制，改的是判据可信度与可观测性）
+
+**v0.9.0 — 判据用真实语料标定。** 回放本机 13.9 天事件（40,992 条）与一个真实会话的 747 个 reasoning 块，发现 34 块（4.55%）正常中文技术思考被判英文丢掉。四处修掉：`probeChars` 64→**256**（"窗口用尽仍无汉字"是主要误杀出口）；`classify()` 补上 `fullStats()` 早有的汉字绝对量护栏（`FULL_HAN_GUARD=200`）；块尾判不出时交全文终审复核而不是直接放行；新增句级英文段判据（治"一句中文套话 + 一整段无中文标点的英文"）。结果：误杀 3 块 / **0.40%**，丢弃字符 −92.3%，真英文召回不降。
+
+**v0.10.0 — 让判据可观察、可灰度、可归因。**
+- `dryRun` 观察模式：判定照跑但不丢不重采不计熔断，事件写 `kind:"dry-run"` + `wouldDiscard`（本该丢多少字符）。改判据前先用真实流量看命中率，不必先赌。
+- `whyCode` / `headCode`：head 与全文两阶段都有机器可读原因码（`han-guard / zero-han / english-lines / english-run / cjk-body / short` 与 `head-*` 五码），`/stats` 的 `byWhyCode` 直接分组。
+- `order` 从硬编码 10250 改成运行时探测（`getSectionOrder()` 取宿主上界 + 1000）—— 原先只比上界高 50，宿主上调就静默错位。
+- 句段判据加 `han < 100` 守卫：不再误杀「中文主体 + 一行英文引用」。
+- 修 `gave-up` 不检查 `signal.aborted`：用户取消不再被算成「模型顽固」并推进熔断。
+- 新增分片不变性测试：发现「同一段真实思考按 7 字符切片判中文、按 11 字符切片判英文」，根因是 `cjkRatio` 非单调 + 首次非 pending 即定论 —— 这条**还没修**，在 Roadmap 第一位。
 
 ## 命令与接口
 
@@ -51,7 +63,7 @@ calls 180 / withReasoning 123 / ok 107 / ok-after-retry 1 / gave-up 0
 dsh plugin --profile desktop add github:xiaobu573040026/dsh-zh-thinking
 /zh-thinking           # 会话内斜杠命令：status / on / off
 node bin/report.mjs --last 10
-npm test        # 145 个测试（含 v0.6.0 自动展开状态机 8 项）
+npm test        # 172 个测试（含 v0.6.0 自动展开状态机 8 项）
 ```
 
 `GET /health` · `GET /stats` · `GET /events?limit=N` · `GET|POST /config` · `POST /probe` · `POST /judge` · `GET /export` · `POST /clear`（均以 `/zh-thinking/api` 为前缀）
