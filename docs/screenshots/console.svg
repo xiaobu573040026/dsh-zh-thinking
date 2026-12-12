@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="420" viewBox="0 0 880 420" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbfcfe"/><stop offset="1" stop-color="#f2f5fa"/>
+    </linearGradient>
+  </defs>
+  <rect width="880" height="420" rx="12" fill="url(#bg)" stroke="#e3e8ef"/>
+  <text x="24" y="34" font-size="15" font-weight="700" fill="#15181d">🧠 中文思考 · 控制台</text>
+  <text x="856" y="34" font-size="11" fill="#8a94a6" text-anchor="end">dsh-zh-thinking v0.13.0</text>
+  <line x1="24" y1="46" x2="856" y2="46" stroke="#e3e8ef"/>
+  <g font-size="12.5" fill="#8a94a6">
+    <text x="28" y="70" font-weight="700" fill="#15181d">总览</text>
+    <text x="88" y="70">设置</text>
+    <text x="140" y="70">事件</text>
+    <text x="192" y="70">工具</text>
+  </g>
+  <line x1="24" y1="80" x2="856" y2="80" stroke="#e3e8ef"/>
+  <g>
+    <rect x="24" y="96" width="196" height="72" rx="9" fill="#ffffff" stroke="#e3e8ef"/>
+    <text x="40" y="118" font-size="11" fill="#8a94a6">📏 中文思考误杀率</text>
+    <text x="40" y="144" font-size="24" font-weight="700" fill="#0f7b46">0.13%</text>
+    <text x="40" y="160" font-size="10.5" fill="#8a94a6">747 块真实语料 · 1 条</text>
+    <rect x="232" y="96" width="196" height="72" rx="9" fill="#ffffff" stroke="#e3e8ef"/>
+    <text x="248" y="118" font-size="11" fill="#8a94a6">📏 真机 retry 率</text>
+    <text x="248" y="144" font-size="24" font-weight="700" fill="#15181d">7.28% → 0.31%</text>
+    <text x="248" y="160" font-size="10.5" fill="#8a94a6">v0.8.6 → v0.10.0</text>
+    <rect x="440" y="96" width="196" height="72" rx="9" fill="#ffffff" stroke="#e3e8ef"/>
+    <text x="456" y="118" font-size="11" fill="#8a94a6">📏 判据一致性</text>
+    <text x="456" y="144" font-size="24" font-weight="700" fill="#15181d">7 / 7</text>
+    <text x="456" y="160" font-size="10.5" fill="#8a94a6">真实块 × 分片切法全同判</text>
+    <rect x="648" y="96" width="208" height="72" rx="9" fill="#ffffff" stroke="#e3e8ef"/>
+    <text x="664" y="118" font-size="11" fill="#8a94a6">📏 测试</text>
+    <text x="664" y="144" font-size="24" font-weight="700" fill="#15181d">201 / 0</text>
+    <text x="664" y="160" font-size="10.5" fill="#8a94a6">项 / 失败 · todo 0</text>
+  </g>
+  <rect x="24" y="184" width="420" height="132" rx="9" fill="#ffffff" stroke="#e3e8ef"/>
+  <text x="40" y="206" font-size="11.5" fill="#3b4252" font-weight="600">24 小时判定分布（柱高=判定数，色=中文率）</text>
+  <g>
+    <rect x="44" y="272" width="12" height="26" fill="#f0a020"/><rect x="62" y="248" width="12" height="50" fill="#0f9d58"/>
+    <rect x="80" y="230" width="12" height="68" fill="#0f9d58"/><rect x="98" y="256" width="12" height="42" fill="#0f9d58"/>
+    <rect x="116" y="216" width="12" height="82" fill="#0f9d58"/><rect x="134" y="240" width="12" height="58" fill="#0f9d58"/>
+    <rect x="152" y="262" width="12" height="36" fill="#d93f0b"/><rect x="170" y="238" width="12" height="60" fill="#0f9d58"/>
+    <rect x="188" y="222" width="12" height="76" fill="#0f9d58"/><rect x="206" y="250" width="12" height="48" fill="#0f9d58"/>
+    <rect x="224" y="266" width="12" height="32" fill="#f0a020"/><rect x="242" y="232" width="12" height="66" fill="#0f9d58"/>
+    <rect x="260" y="244" width="12" height="54" fill="#0f9d58"/><rect x="278" y="220" width="12" height="78" fill="#0f9d58"/>
+    <rect x="296" y="258" width="12" height="40" fill="#0f9d58"/><rect x="314" y="236" width="12" height="62" fill="#0f9d58"/>
+    <rect x="332" y="270" width="12" height="28" fill="#0f9d58"/><rect x="350" y="246" width="12" height="52" fill="#0f9d58"/>
+    <rect x="368" y="228" width="12" height="70" fill="#0f9d58"/><rect x="386" y="254" width="12" height="44" fill="#0f9d58"/>
+  </g>
+  <text x="40" y="306" font-size="10.5" fill="#8a94a6">🟩 100% 中文 · 🟨 ≥50% · 🟥 更低</text>
+  <rect x="460" y="184" width="396" height="132" rx="9" fill="#ffffff" stroke="#e3e8ef"/>
+  <text x="476" y="206" font-size="11.5" fill="#3b4252" font-weight="600">判定路径（最近一次）</text>
+  <g font-size="11" fill="#3b4252">
+    <text x="476" y="230">扣住开头 256 字符</text>
+    <text x="620" y="230" fill="#0f9d58">→ 判出中文</text>
+    <text x="476" y="250">块尾全文终审</text>
+    <text x="620" y="250" fill="#0f9d58">→ 放行（逐 chunk 相同）</text>
+    <text x="476" y="272" font-size="10" fill="#8a94a6">事件：kind=ok · whyCode=han-guard · discarded=0</text>
+    <text x="476" y="292" font-size="10" fill="#8a94a6">若判英文：整段丢弃 + abort + 重采样（事件 retry）</text>
+    <text x="476" y="308" font-size="10" fill="#8a94a6">若判不出：fail-open 放行（绝不吞回答）</text>
+  </g>
+  <line x1="24" y1="334" x2="856" y2="334" stroke="#e3e8ef"/>
+  <g font-size="11" fill="#3b4252">
+    <text x="24" y="356">🔒 停机三法</text>
+    <text x="24" y="374" font-size="10" fill="#8a94a6">enabled:false / DSH_ZH_THINKING_OFF=1 / 删掉 &lt;stateDir&gt;/off</text>
+    <text x="460" y="356">🩺 注入到达</text>
+    <text x="460" y="374" font-size="10" fill="#8a94a6">node bin/doctor.mjs → 段名 80 次 / few-shot 87 次</text>
+    <text x="700" y="356">⚖️ 代价</text>
+    <text x="700" y="374" font-size="10" fill="#8a94a6">准确率损失未测</text>
+  </g>
+  <text x="24" y="404" font-size="9.5" fill="#a0a8b8">示意图（非真实截图）：真实界面含用户名与本机路径，按交付模板的隐私要求未上传。</text>
+</svg>
