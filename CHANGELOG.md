@@ -8,6 +8,39 @@
 - 下一阶段候选：M1 落盘截断（要改 block-end chunk 结构，需真机验证渲染）、判定阈值自适应、
   P15 位置/通道 A/B（section-only vs assemble 固定 vs assemble step 变体）
 
+## [0.12.0] — 2026-12-13
+
+### 落盘截断（M1）：判死的英文思考不再作为下一轮范例回灌
+
+**问题**（COMPARE.md §1.4 D1）：DSH 会把历史 reasoning 原样发回模型。`gave-up` / `cooldown`
+两条路径把被判英文的思考原样交给下游 ⇒ 它进了会话历史 ⇒ **下一轮模型读到「英文思考是被接受的范例」**。
+13.9 天实测累计 **2,139,123 字符**（占全部被判英文的 44.4%）—— 插件在给自己造反例。
+
+**修法**：新增 `truncateDropped`（默认 `false`）。开启后，gave-up 路径把 reasoning-delta 全部丢弃、
+把 reasoning 块尾的正文换成 `[已省略 N 字符英文思考]`；正文块 / 工具块 / usage / finish 一个字节不动。
+
+**实现上踩了一个坑，值得记**：第一版只处理 `probe()` 返回的 buffered —— 但 `probe()` 判出 latin 就
+提前 return，**此时流里还有一半没消费**（`block-end` 还没到），随后普通 `drain(iter)` 把剩下的
+reasoning-delta 原样吐了出去（实测 `outChunks=1` 但下游仍收到 8 个 delta）。所以截断必须做进 drain：
+新增 `drainTruncating()`，reasoning-delta 一律不吐、block-end 改写正文。
+
+**事件**：新增 `kind:"truncated"`，带 `truncated`（这次落盘确实被截断）、`bufferedRewritten`
+（buffered 里改写的 block-end 数，判死时通常是 0）、`discarded`（丢弃字符数）。
+
+### Tested
+
+- `node --test test/*.test.mjs` → **145 / pass 145 / fail 0 / todo 0**
+  （新增 `test/v0120.test.mjs` 6 条：delta 不落盘、块尾换摘要、其他块不动、truncated 事件、
+  默认 false 行为不变、中文不受影响）。
+
+### Known issues
+
+- **`truncateDropped` 默认关闭**：这是行为变更（会改变会话历史里能看到的内容），
+  需要真机验证「摘要块在 GUI 里渲染正常」之后再考虑默认开。
+- **`cooldown` 路径未覆盖**：冷却期是直通路径（没有 buffered），要截断得另写一段；
+  当前只处理 gave-up。冷却期内被判英文的内容仍会原样落盘。
+- 真机未验证：需重启宿主后打开开关，确认 GUI 不炸、且下一轮请求里读不到那段英文。
+
 ## [0.11.0] — 2026-12-13
 
 ### 判据换轨：head 只看「有没有中文」，分片依赖消失
