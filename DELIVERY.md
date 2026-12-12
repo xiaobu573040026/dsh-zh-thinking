@@ -96,6 +96,18 @@ node bin/report.mjs --last 10 # 运行统计
 - 截断类的改动必须做进 `drain()`，只改 `probe()` 的 buffered 会被 drain 原样吐回来（v0.12.0 实测）。
 - 本机 github.com:443 时常 TLS 不通，`git push` 会挂 300s；改用 Git Data API 五步（A-398）。
 
+**两份目录的真实差异（终审实测 2026-12-13）**
+
+| 项 | `work/dsh-zh-thinking/`（运行副本） | `work/release/dsh-zh-thinking/`（真 git 仓库） |
+|---|---|---|
+| 角色 | DSH 实际加载的就是它（`link:` 安装） | `origin` 指向 GitHub，发布从这里走 |
+| 产品代码 | 与发布副本 **9 个文件全部 SHA256 相同** | 同左 |
+| 测试 | 12 个文件 | **18 个**（多出 v073/v081/v081b/v083/v084/v084b 六个历史测试） |
+| docs / scripts | 无 | 有（EVIDENCE/DETAIL/PUBLISH/RELEASE/xiaohongshu + release.mjs/sync-docs.mjs） |
+| `.state/` | 有（运行时事件日志，20 MB+） | 无（被 .gitignore 排除） |
+
+⇒ **改代码改源副本**（改完重启 DSH 生效），**发布前把改动的文件复制到发布副本**并跑那里的全量测试（测试更全）。
+**不要整目录覆盖** —— 会删掉发布副本独有的 6 个测试与 docs/scripts。
 **目录职责**
 - `work/dsh-zh-thinking/`：运行时副本（DSH 实际加载的就是它，`link:` 安装）；
 - `work/release/dsh-zh-thinking/`：**真 git 仓库**（`origin` = GitHub）；两份内容需手工同步，别整目录覆盖（release 独有 6 个历史测试与 docs/scripts）。

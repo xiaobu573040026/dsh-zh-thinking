@@ -5,7 +5,7 @@
 > 另外附赠两件小事：**自动展开思考**（不用每次都点开）、**中文思考面板**（看模型今天乖不乖）。
 
 ![license](https://img.shields.io/badge/license-MIT-blue.svg)
-![version](https://img.shields.io/badge/version-0.13.1-green.svg)
+![version](https://img.shields.io/badge/version-0.13.2-green.svg)
 ![tests](https://img.shields.io/badge/tests-201%20passing-brightgreen.svg)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.1-blueviolet.svg)
 
@@ -35,7 +35,7 @@
 - [HTTP API](#http-api)
 - [怎么确认它真的在生效](#怎么确认它真的在生效)
 - [实测数据](#实测数据)
-- [已知限制](#已知限制做不到的--做不好的每条给原因)
+- [已知限制](#已知限制)
 - [FAQ](#faq)
 - [目录结构](#目录结构)
 - [开发](#开发)
@@ -125,7 +125,9 @@ flowchart LR
 
 > 上图是**脱敏示意图**，不是真实截图 —— 真实界面含用户名与本机路径，按交付模板的隐私要求未上传。
 
-## 🏁它做到了什么（三档，每档给证据）
+## 🏁它做到了什么
+
+> 三档：✅ 已达成 / ⚠️ 部分达成 / ❌ 未做。每档都给证据。
 
 ### ✅ 已达成
 
@@ -317,7 +319,9 @@ v0.11.0 的修法是一句话：**head 只回答「有没有中文」，占比�
 > 生态里 44 家同类插件，写这个 trade-off 的只有本家 —— 不是因为我们更诚实，
 > 是因为这个代价在 2025 年才被论文量化出来，而多数插件停更在提示词层。
 
-## 📐设计依据（每条判断 → 引用 → 落地）
+## 📐设计依据
+
+> 每条设计判断 → 依据（可溯源）→ 我们落地成什么。
 
 | 设计判断 | 依据（可溯源） | 我们落地成什么 |
 |---|---|---|
@@ -591,7 +595,9 @@ retry=319（其中全文终审 167）  cooldown=232
 
 ---
 
-## ✅已知限制（做不到的 / 做不好的，每条给原因）
+## ✅已知限制
+
+> 分「做不到的」与「做不好的」，每条给原因。
 
 - **中文首句零额外请求**：只是开头 ~64 个干净字符延迟到判定后才下发（毫秒级）。
 - **英文首句多一次请求**：被丢弃那次的 token 不进对话（事件里记 `discarded` 字符数），但确实多花一次钱。熔断就是为此。
@@ -677,7 +683,7 @@ dsh-zh-thinking/
 ## 🛠️开发
 
 ```powershell
-npm test          # 145 个测试，纯 node:test，无第三方依赖
+npm test          # 201 个测试，纯 node:test，无第三方依赖
 npm run check     # 六个入口文件的语法检查
 npm run report    # 真实运行统计
 ```
@@ -693,5 +699,13 @@ npm run report    # 真实运行统计
 - [x] 界面主题自适应（v0.5.0 改用 `--dsw-alias-*` token，亮暗通吃）
 - [x] 面板里直接看"被丢弃样本"的原文（v0.7.4 已实现 `keepDroppedSample` 隐私开关，默认关，开启后事件"全文展开"）
 - [x] `expandMode: smart` 的替代方案——v0.6.0 的 `auto` 已用增量状态机实现"流式展开/完成收起/用户覆盖优先"
-- [x] 多语言判定：日语（v0.7.3 假名主导即判非中文）+ 韩语（v0.7.4 谚文主导，韩文汉字词混排不误判）
-- [x] 重采样点名反馈（v0.7.3 `retryHint` 带样本）——实测重采样成功率从历史 43.2% 升到 v0.7.3 窗口 100%（3/3，样本量小仅供参考）
+
+---
+
+## 📄License 与致谢
+
+MIT。
+
+- 首句强预测因子的实测数据来自 [dsh-zh-yayan](https://github.com/ArthurZhu1992/dsh-lang-rule)（ArthurZhu1992），本插件的存在理由基本就建立在这组数据上；
+- `llm/stream` waterfall 的用法参考了 **billion-context**、**dsh-free-search** 这两个已装插件的真实实现；
+- 早期同类插件 [dsh-chinese-thinking](https://github.com/DevilSpiderX/dsh-chinese-thinking) 的"只读检测 + 下一次强化"路线，是本插件做"当前回合丢弃重采样"的直接反例。

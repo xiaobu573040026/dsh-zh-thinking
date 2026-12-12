@@ -138,6 +138,16 @@ export function inspect(file) {
   return c;
 }
 
+/** 读当前磁盘上的 package.json 版本（与「进程实际加载的版本」可能不同）。 */
+export function fileVersion(pkgRoot) {
+  try {
+    const p = path.join(pkgRoot, "package.json");
+    return JSON.parse(fs.readFileSync(p, "utf8")).version ?? "";
+  } catch {
+    return "";
+  }
+}
+
 /** 顺带读最新 apply 事件，确认装的是哪个版本、闸门参数是什么。 */
 function latestApply() {
   const home = process.env.USERPROFILE || os.homedir();
@@ -166,7 +176,18 @@ const targets = explicit && explicit !== true
   ? [{ file: String(explicit), id: path.basename(path.dirname(String(explicit))), mtime: 0, size: 0 }]
   : recentSessions(scanAll ? 5 : 1);
 
-const report = { doctor: "dsh-zh-thinking", checkedAt: new Date().toISOString(), apply: latestApply(), sessions: [] };
+const applyInfo = latestApply();
+const pkgRoot = applyInfo?.cfg?.stateDir ? path.dirname(applyInfo.cfg.stateDir) : "";
+const diskVersion = pkgRoot ? fileVersion(pkgRoot) : "";
+const report = {
+  doctor: "dsh-zh-thinking",
+  checkedAt: new Date().toISOString(),
+  apply: applyInfo,
+  diskVersion,
+  // 磁盘版本与进程加载版本不一致 ⇒ 改了代码没重启（ESM 已缓存），这是最常见的"改了没生效"。
+  versionMatch: Boolean(diskVersion && applyInfo?.version && diskVersion === applyInfo.version),
+  sessions: [],
+};
 for (const t of targets) {
   try {
     report.sessions.push({ id: t.id, file: t.file, ...inspect(t.file) });
@@ -181,7 +202,11 @@ if (asJson) {
   console.log("dsh-zh-thinking doctor");
   const a = report.apply;
   if (a) {
-    console.log("  装的是      : v" + a.version + "（apply @ " + a.t + "）");
+    console.log("  进程加载的  : v" + a.version + "（apply @ " + a.t + "）");
+    if (report.diskVersion) {
+      console.log("  磁盘上的    : v" + report.diskVersion +
+        (report.versionMatch ? "（一致）" : "  ⚠️ 与进程不一致 —— 改了代码没重启，ESM 已缓存"));
+    }
     if (a.cfg) {
       console.log("  闸门参数    : probeChars=" + a.cfg.probeChars + " minHan=" + a.cfg.minHan +
         " cjkRatio=" + a.cfg.cjkRatio + " fullScan=" + a.cfg.fullScan + " dryRun=" + a.cfg.dryRun +
@@ -204,19 +229,30 @@ if (asJson) {
       continue;
     }
     console.log("    帧/字符   : " + s.frames + " 帧（坏 " + s.bad + "，帧内碰撞合并 " + (s.merged || 0) + "） / " + s.chars + " 字符");
-    console.log("    段名命中  : " + s.sectionName + " 次（" + MARKERS.sectionName + "）");
-    console.log("    尾部特征  : " + s.tail + " 次（旧版也有）");
-    console.log("    few-shot  : " + s.fewshot + " 次（v0.10.0 新增）");
-    console.log("    黑名单    : " + s.blacklist + " 次");
+    // 主判据：段文本里的特征串。它们只可能来自 PROMPT_SECTION，不会来自对话内容。
+    console.log("    ✅ 尾部特征 : " + s.tail + " 次（\"dsh-zh-thinking 会抽样校验\" —— 只可能来自本插件的段）");
+    console.log("    ✅ few-shot : " + s.fewshot + " 次（v0.10.0 新增，用来区分新旧文本）");
+    console.log("    黑名单     : " + s.blacklist + " 次");
+    // 段名只作参考：它可能来自对话/代码内容（例如有人贴过这个名字），命中 0 次**不代表**没到达。
+    console.log("    ⚠️ 段名参考 : " + s.sectionName + " 次（" + MARKERS.sectionName + "）—— 可能被对话内容污染，不作为判据");
     console.log("    判定      : " + s.verdict);
   }
-  const bad = report.sessions.filter((s) => !s.reached);
-  const old = report.sessions.filter((s) => s.reached && !s.isNewText);
+  // 结论只针对**最新一个会话**：--all 会扫到历史会话，拿它们下结论会误报
+  // （例如某个 v0.9.x 时代的会话当然没有 v0.10.0 的 few-shot）。
+  const latest = report.sessions[0];
+  const bad = latest && !latest.reached ? [latest] : [];
+  const old = latest && latest.reached && !latest.isNewText ? [latest] : [];
   console.log("");
   if (bad.length) {
     console.log("结论：有会话里**没找到本插件的提示词段** —— 注入没到达请求。");
     console.log("下一步：1) 确认 prompt=true；2) 看是否有 preset 重写 sections；3) 看宿主是否调了 suppressRuntimeContext()。");
     process.exit(1);
+  }
+  if (report.sessions.length > 1) {
+    const hist = report.sessions.slice(1);
+    const oldHist = hist.filter((s) => s.reached && !s.isNewText).length;
+    console.log("说明：以上除第一条外是历史会话（仅供参考）。其中 " + oldHist + " 个是旧版文本 —— 那是它们当时的版本，不是当前问题。");
+    console.log("");
   }
   if (old.length) {
     console.log("结论：注入到达，但用的是**旧版文本** —— 改了提示词却没生效（需重启宿主，ESM 已缓存）。");
