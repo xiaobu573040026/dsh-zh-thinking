@@ -337,9 +337,44 @@ dsh plugin --profile desktop add file:D:/Repos/dsh-zh-thinking
 
 ```powershell
 cd <插件目录>
-npm test                          # 172 个测试（+2 todo）：判定 / 闸门 / 配置优先级 / 统计 / API / 客户端结构 / v0.5–v0.8 全部新功能回归
+node bin/doctor.mjs               # 自检：插件的提示词段到底有没有进到模型请求里（v0.10.0）
+npm test                          # 177 个测试（+2 todo）：判定 / 闸门 / 配置优先级 / 统计 / API / 客户端 / doctor
 node bin/report.mjs --last 10     # 真实运行统计：重采样率、最终中文率、空思考块、终审拦截、按模型分布、近 7 天、Top 榜
 ```
+
+### `doctor`：证明「注册成功」不等于「进了请求」
+
+生态里 44 家同类插件只有 1 家做这件事。做法很朴素：**解码真实会话日志，在请求的 system 文本里搜自己的段**，
+而不是翻自己的 `events.jsonl` 说"我注册成功了"——因为 preset 装配可能重写 sections（有人实测被别的插件整段抹掉）、
+宿主也可能调 `suppressRuntimeContext()`，这两件事在插件自己的日志里都看不出来。
+
+```text
+$ node bin/doctor.mjs
+dsh-zh-thinking doctor
+  装的是      : v0.10.0（apply @ 2026-12-12T16:20:50.827Z）
+  闸门参数    : probeChars=256 minHan=3 cjkRatio=0.25 fullScan=true dryRun=false gate=true
+
+  会话        : session-a8a61103-f151-4ad5-a3f8-b9461db8ba84
+    帧/字符   : 653 帧（坏 0，帧内碰撞合并 0） / 4966408 字符
+    段名命中  : 62 次（zh-thinking:language）
+    尾部特征  : 65 次（旧版也有）
+    few-shot  : 77 次（v0.10.0 新增）
+    黑名单    : 37 次
+    判定      : 已到达（v0.10.0 新文本）
+
+结论：注入到达，且用的是 v0.10.0 新文本。
+注意：doctor 只能证明「文本进了请求」，不能证明「模型照做了」——后者只能看 events.jsonl 的 retry 率。
+```
+
+三种判定各自的含义与下一步：
+
+| 判定 | 含义 | 下一步 |
+| --- | --- | --- |
+| 已到达（v0.10.0 新文本） | 段在请求里，且是当前版本的文本 | 正常。想看强制效果就查 `events.jsonl` 的 retry 率 |
+| 已到达（旧文本） | 改了提示词但宿主没重启（ESM 已缓存） | 重启 DSH；本插件 `lib/*.js` 改动不会热更 |
+| 未到达 | 段被别的插件抹掉 / preset 重写了 sections / 宿主抑制了 runtime context | 先查 `prompt: true`，再看有没有 preset 重写，最后看 `suppressRuntimeContext()` |
+
+`--session <zstd>` 指定会话文件，`--all` 扫最近 5 个，`--json` 给机器读；退出码 0 = 已到达且是新文本，1 = 未到达或旧文本，2 = 没有会话可查。
 
 `events.jsonl` 里认这几种事件：
 
