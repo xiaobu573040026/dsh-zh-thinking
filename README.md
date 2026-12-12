@@ -5,8 +5,8 @@
 > 另外附赠两件小事：**自动展开思考**（不用每次都点开）、**中文思考面板**（看模型今天乖不乖）。
 
 ![license](https://img.shields.io/badge/license-MIT-blue.svg)
-![version](https://img.shields.io/badge/version-0.12.0-green.svg)
-![tests](https://img.shields.io/badge/tests-191%20passing-brightgreen.svg)
+![version](https://img.shields.io/badge/version-0.13.0-green.svg)
+![tests](https://img.shields.io/badge/tests-201%20passing-brightgreen.svg)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.1-blueviolet.svg)
 
 ---
@@ -313,6 +313,9 @@ dsh plugin --profile desktop add file:D:/Repos/dsh-zh-thinking
 | `fullScan` | `true` | **全文终审（v0.8.0）**：中文判出后不立即放行，继续扣到整个 reasoning 块结束，对全文做句级英文占比终审——专拦"开头几句中文、正文大段英文"；代价是多扣几百到几 KB 的 token 延迟（块尾一次性下发，不增加请求数）。终审判死的事件带 `fullWhy` 诊断（汉字数与占比、英文句占比与行占比、切句数），误杀可取证 |
 | `cjkRatio` | `0.25` | **已退役（v0.11.0）**：head 阶段不再看占比（占比随文本增长非单调，会让判定依赖 chunk 切法，见 A-382）。参数保留只为兼容旧配置与面板滑块；改它不会改变任何判定 |
 | `scanKeep` | `16384` | 全文终审的累计窗口上限（字符），超出按已有文本判定 |
+| `watchLateBlocks` | `true` | **D4 旁路监视（v0.13.0）**：放行后继续把后续 reasoning 块在块尾判一次，判成英文就记 `late-latin`（原样透传、不加延迟）。「首段中文第二段英文」的漏放从此可度量 |
+| `abProbeChars` | `null` | **真 A/B（v0.13.0）**：形如 `[192, 256]`，按调用序号奇偶交替 `probeChars`，事件带 `arm` / `armProbeChars`。默认关 |
+| 三重关闭开关 | — | **v0.13.0**：`enabled:false` / 环境变量 `DSH_ZH_THINKING_OFF=1` / 文件 `<stateDir>/off`。加载失败时也能关；`apply` 事件记 `offReason` |
 | `truncateDropped` | `false` | **落盘截断（v0.12.0）**：判死的英文思考不再原样落盘（否则下一轮模型会把它当范例）。开启后 reasoning-delta 全部丢弃、块尾正文换成 `[已省略 N 字符英文思考]`，正文/工具块不动。默认关：这是行为变更，先给开关 |
 | `dryRun` | `false` | **观察模式（v0.10.0）**：判定照跑、结论照记，但**不丢弃、不重采样、不计熔断**；事件写 `kind:"dry-run"` + `wouldDiscard`（本该丢弃的字符数）+ `whyCode`。改判据前用它拿真实流量看命中率与误杀率——生态里 16/80 家有这个能力，本插件 v0.9.0 之前没有 |
 | `whyCode`（事件字段） | — | **机器可读原因码（v0.10.0）**：`han-guard / zero-han / english-lines / english-run / cjk-body / short`，head 阶段另有 `head-hangul / head-kana / head-zero-han / head-window-spent / head-latin`；`/stats` 的 `byWhyCode` 直接按它分组，不再靠正则匹配中文文案 |
@@ -557,7 +560,7 @@ npm run report    # 真实运行统计
 - [x] **判据固定取样点 + cjk 改看汉字绝对量（v0.11.0）**——head 只回答「有没有中文」（`han >= minHan`，单调），占比交给块尾终审；配 `MIN_HEAD_EVIDENCE=48` 与「零汉字时不许有中文标点」两个条件。747 块误杀 0.40% → 0.13%，三个真实敏感块 7 种分片全部一致
 - [x] **落盘截断（v0.12.0，默认关）**——`truncateDropped` 开启后 reasoning-delta 不落盘、块尾换摘要；实现上必须做进 drain（判死时流还没到块尾），只改 buffered 会被 drain 抵消
 - [ ] **注入到达验收（doctor）**——从落盘会话回读 system prompt 是否真含本插件的段，不只看自己的日志（「注册成功」不等于「进了请求」）
-- [ ] **真 A/B**——按会话哈希分流两套 `cjkRatio`；`dryRun` 已让这件事变成零风险
+- [x] **真 A/B（v0.13.0）**——`abProbeChars: [192, 256]` 按调用序号交替，事件带 `arm`；生态 0 家做过
 - [ ] **发布工程**——tag → tarball → `.sha256` → release URL 安装（本仓库此前 0 个 release）
 
 ---

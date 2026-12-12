@@ -8,6 +8,50 @@
 - 下一阶段候选：M1 落盘截断（要改 block-end chunk 结构，需真机验证渲染）、判定阈值自适应、
   P15 位置/通道 A/B（section-only vs assemble 固定 vs assemble step 变体）
 
+## [0.13.0] — 2026-12-13
+
+### 补齐 M1 的最后一个洞：cooldown 路径也截断
+
+v0.12.0 只处理了 gave-up。cooldown（冷却期）是直通路径 —— 没有 buffered、也不做判定，
+所以冷却期内被判英文的思考仍会原样落盘。现在冷却期也跑一次 `probe()`（只用来决定要不要截断，
+不丢弃、不重采样），判成英文就记 `truncated`（`stage:"cooldown"`）。
+
+### D4 从「完全不可见」变成「可度量」
+
+`probe()` 判出中文就放行，此后的 reasoning 块不再被检查 ——「首段中文、第二段英文」会静默漏放。
+真正拦它要扣留到流结束（拿延迟换覆盖）。本版先加旁路监视 `watchLateBlocks`（默认开）：
+仍然原样透传、不加延迟，但会把后续每个 reasoning 块在块尾判一次，判成英文就记 `late-latin`
+（带块长度与 `whyCode`）。**漏了多少从此可度量，再决定值不值得为此付延迟。**
+
+### 三重逃生开关
+
+插件一旦加载失败，面板与斜杠命令会一起失效。现在有三个互不依赖的关闭方式：
+① `enabled:false` 配置 ② 环境变量 `DSH_ZH_THINKING_OFF=1` ③ 文件哨兵 `<stateDir>/off`。
+`apply` 事件里会记 `cfg.offReason`（env / file / config），排查时不用猜。
+
+### 真 A/B：按调用序号交替 probeChars
+
+生态里 0 家做过真 A/B。本版加最小可用版本：`abProbeChars: [192, 256]`（默认 null = 关），
+按调用序号奇偶分流，事件带 `arm` 与 `armProbeChars`，统计按 arm 分组比 retry 率。
+**为什么只能 A/B 它**：`cjkRatio` 在 v0.11.0 已退役；`truncateDropped` 会让用户看到的内容在
+两次调用间抖动，不能在生产里交替；`probeChars` 只影响「判定前攒多少字符」，差异小、可回滚。
+
+### Tested
+
+- `node --test test/*.test.mjs` → **150 / pass 150 / fail 0 / todo 0**
+  （新增 `v0130.test.mjs` 5 条：late-latin 三态 + 冷却期截断两态；`v0130b.test.mjs` 5 条：
+  arm 交替 / 零侵入 / 三重开关三态）。
+
+### Known issues
+
+- **D3（请求链不重跑）本版未做**：它要求「让 step 失败、交给宿主 `dsh-llm-retry` 原地重跑」。
+  该机制在 `app.asar` 里，本机没有现成解包，**没有一手证据就不改这条架构路径** ——
+  赌错的代价是整条调用链失败。前置条件：解包宿主源码，确认 `dsh-llm-retry` 的挂载点与重试条件。
+  当前 retry 率已从 0.31%（v0.10.0）降到 0/19（v0.11.0），重跑发生得极少，优先级可降。
+- **A/B 只能按调用序号分流**：`llm/stream` 拿不到稳定的 sessionId，所以同一会话内会交替；
+  比较时需接受这个噪声（这也是比真正随机分流差一档的地方，如实记下）。
+- `truncateDropped` 仍默认关；GUI 渲染未真机验证。
+
 ## [0.12.0] — 2026-12-13
 
 ### 落盘截断（M1）：判死的英文思考不再作为下一轮范例回灌
