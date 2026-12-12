@@ -227,7 +227,16 @@ v0.11.0 的修法是一句话：**head 只回答「有没有中文」，占比�
 
   即：被约束用输入语言推理时性能下降，**低资源语言尤其明显**；用高资源语言通常能与原文持平。
 
-两篇合起来给本插件的定位：**中文是高资源语言，代价小于低资源语言，但不是零**。
+- **arXiv:2508.14828**《Long Chain-of-Thought Reasoning Across Languages》[链接](https://arxiv.org/abs/2508.14828)
+  —— 这条**我们曾经误引过**（写成"目标语言推理不劣于英语"，2026-12-13 已更正）。原文摘要：
+
+  > "scaling reasoning model size improves multilingual task performance in **En-CoT**, but
+  > **Target-CoT performance lags behind**. **This gap widens for tasks requiring long, multi-step
+  > CoTs such as mathematical reasoning.**"
+
+  即：用目标语言推理**落后**于英文推理，且**数学这类长链任务差距更大** —— 恰好是本插件的常用场景。
+
+三条合起来给本插件的定位：**中文是高资源语言，代价小于低资源语言，但不是零**。
 本插件做的是「可读性 / 可审计性优先」的取舍 —— 你换来的是能读懂模型在推什么、能审它的推理，
 付出的是可能的一点点准确率。
 

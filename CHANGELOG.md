@@ -290,7 +290,7 @@ v0.8.x 的闸门策略（拦流 + 整段丢弃 + 重采样）是正确的方向�
 - 统计新增 `fullRetries`（终审拦截次数），面板概览与"按模型"可区分两种拦截来源。
 - 面板"判定参数"分组新增全文终审开关、密度阈值、终审上限三个控件。
 - 测试 92 → 105（新增 v080.test.mjs 13 条：终审集成、密度防线、指令分级、配置归一）。
-- 文献背书：跨语言思维链研究（arXiv 2508.14828，Target-CoT vs En-CoT）支持"目标语言推理不劣于英语推理"的路线选择（摘要级证据）。
+- 文献背书：**此处原写「跨语言思维链研究（arXiv 2508.14828，Target-CoT vs En-CoT）支持『目标语言推理不劣于英语推理』」—— 这是误引，2026-12-13 核对原文后更正**。该文实际结论相反：`scaling reasoning model size improves multilingual task performance in En-CoT, but **Target-CoT performance lags behind**. This gap widens for tasks requiring long, multi-step CoTs such as mathematical reasoning.`（英文推理更强，用目标语言推理落后，数学类长链任务差距更大）。它支持的是「多语言预训练能同时改善两种模式」，不是「目标语言不劣」。真实取舍见 README「代价」节。
 
 ## [0.7.4] — 2026-12-01
 
