@@ -18,6 +18,7 @@
 - [适配范围](#适配范围)
 - [为什么"只写提示词"不行](#为什么只写提示词不行)
 - [工作原理](#工作原理)
+- [代价：强制中文思考不是免费的](#代价强制中文思考不是免费的)（**必读**）
 - [和已有的开源方案比](#和已有的开源方案比)
 - [依据与可复现实验](docs/EVIDENCE.md)（判据凭什么这么定）
 - [功能详解](#功能详解)
@@ -207,6 +208,40 @@ v0.11.0 的修法是一句话：**head 只回答「有没有中文」，占比�
 
 顺带修掉的一个真实 bug：`gave-up` 分支从不检查 `signal.aborted`，用户点取消会被算成「模型顽固」
 并推进熔断计数（`retry` 分支从第一版就有这个守卫，`gave-up` 一直没有）。现在取消记 `aborted`，不算熔断。
+
+## 代价：强制中文思考不是免费的
+
+这不是我们的猜测，是 2025 年的实证结论：
+
+- **EMNLP 2025 Findings**《When Models Reason in Your Language》[arXiv:2505.22888](https://arxiv.org/abs/2505.22888)：
+  > "Prompt based interventions that force models to reason in the user's language **improve readability and
+  > oversight but reduce answer accuracy**, exposing an important trade off."
+
+  即：用提示词强制模型用用户语言推理，**提升可读性与可审计性，但降低答案准确性**。论文还说用 100 条样本
+  做定向后训练能缓解这个错配，但**仍有准确性损失残留**。
+
+- **arXiv:2505.17407**《Language Matters》[链接](https://arxiv.org/abs/2505.17407)：
+  > "When constrained to reason in the same language as the input, model performance declines,
+  > **especially for low-resource languages**. In contrast, reasoning in high-resource languages
+  > generally preserves performance."
+
+  即：被约束用输入语言推理时性能下降，**低资源语言尤其明显**；用高资源语言通常能与原文持平。
+
+两篇合起来给本插件的定位：**中文是高资源语言，代价小于低资源语言，但不是零**。
+本插件做的是「可读性 / 可审计性优先」的取舍 —— 你换来的是能读懂模型在推什么、能审它的推理，
+付出的是可能的一点点准确率。
+
+### 我们没测过这个代价（本插件最大的未验证项）
+
+判据精度我们测了（747 块误杀 0.13%），但「强制中文后答案是否更差」**一次都没有测过**。
+要测就是：固定任务集（MMMLU 中文子集 / MATH-500）× 两种设置（允许英文思考 / 强制中文）× 对比准确率。
+这条已排在 Roadmap 第一位，也是本 README 里唯一一处「我们知道有问题但还没量出来」的地方。
+
+**如果你要的是最高准确率，请关掉本插件**（`/zh-thinking off` 或 `gate: false`）；
+**如果你要的是能看清模型在想什么**，代价就在这里，你自己权衡。
+
+> 生态里 44 家同类插件，写这个 trade-off 的只有本家 —— 不是因为我们更诚实，
+> 是因为这个代价在 2025 年才被论文量化出来，而多数插件停更在提示词层。
 
 ## 和已有的开源方案比
 
