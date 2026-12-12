@@ -1,34 +1,24 @@
 # dsh-zh-thinking 的 bundle patch：往 profile 里插一个插件行。
-# 安装时由 DSH 读取；这里的 config 是「默认值」，面板保存的值会覆盖它。
+#
+# ⚠️ 默认值只有一处：lib/index.js 的 DEFAULTS。
+# 这里**不要重复写默认值** —— patch 的优先级高于 DEFAULTS（合并顺序：
+# DEFAULTS < 本文件 config < <stateDir>/config.json），重复写就等于悄悄改了默认值。
+#
+# 实测教训（2026-12-12）：这里曾写 `probeChars: 64`，v0.9.0 把 DEFAULTS 改成 256 后
+# 运行时仍然是 64（重启后 apply 事件里 cfg.probeChars=64，747 块真实语料误杀率
+# 4.55% 而非 0.40%），新默认值整整失效一个版本，且只有查运行时事件才看得见。
+# 现在由 test/config-consistency.test.mjs 在发版前拦住同类漂移。
+#
+# 要改默认行为 → 改 lib/index.js DEFAULTS；
+# 要改这一台机器的行为 → 在面板里改（写入 <stateDir>/config.json，优先级最高）。
 - insert:
     - id: zh-thinking
       name: dsh-zh-thinking
       config:
-        # ---- 强制中文思考 ----
-        enabled: true          # 总开关
-        prompt: true           # 注入 order=10250 的提示词小节（便宜的第一道闸门）
-        gate: true             # 在 llm/stream 上真正校验；关掉就退化成普通提示词插件
-        command: true          # 注册 /zh-thinking status|on|off 斜杠命令（v0.5.0）
-        probeChars: 64         # 攒够多少个「干净字符」仍无结论就放行（fail-open）
-        minHan: 3              # 窗口内出现几个汉字即判为中文
-        maxAttempts: 2         # 总尝试次数（含第一次）；1 = 不重采样
-        skipPurposes: []       # 这些 purpose 的调用不校验，例如 [session-title]
-        log: true              # 事件写 <stateDir>/events.jsonl
+        # 只声明安装意图：装了就默认启用。其余全部走 DEFAULTS。
+        enabled: true
 
-        # ---- 状态目录 ----
-        # 留空 = 包目录下的 .state。用 link: 安装时它就在项目里，稳定可复现；
-        # 用 file: 拷贝安装会被 pnpm 重装清掉，那种情况请填绝对路径，例如：
-        # stateDir: D:/Repos/dsh-zh-thinking/.state
-        # 也可以直接设环境变量 DSH_ZH_THINKING_STATE。
-
-        # ---- 客户端：自动展开思考 + 面板 ----
-        # 面板里改的值存在 <stateDir>/config.json，优先级高于这里的默认值。
-        autoExpand: false     # 默认关闭（避免与其他思考处理插件冲突），面板可开
-        expandMode: auto       # auto（流式展开/完成收起）| all（历史+实时）| live（仅最新）| off
-
-        # ---- 成本保护 ----
-        breaker: 3             # 连续判死几次后进冷却
-        cooldownMs: 600000
-        fullScan: true
-        cjkRatio: 0.25
-        scanKeep: 16384     # 冷却时长（10 分钟），冷却期内不再丢弃重采样
+        # 状态目录留空 = 包目录下的 .state（link: 安装时它就是项目目录，稳定可复现）。
+        # 用 file: 拷贝安装会被 pnpm 重装清掉，那时请填绝对路径，例如：
+        #   stateDir: D:/Repos/dsh-zh-thinking/.state
+        # 也可以设环境变量 DSH_ZH_THINKING_STATE。

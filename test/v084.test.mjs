@@ -101,8 +101,12 @@ test("/judge: 中文技术思考 —— 开头可能被判 latin，但全文终�
     "does not swallow errors silently and the final answer stays accurate for the user.";
   const payload = await judge(text);
   assert.equal(payload.verdict, "latin", "开头密度防线应判 latin（汉字占比过低）");
-  assert.ok(payload.final.han >= 200 || payload.final.verdict === "latin" || payload.final.verdict === "release");
-  assert.equal(payload.final.verdict, "release", `终审应放行，实际 ${payload.final.verdict}（${payload.final.why}）`);
+  // v0.9.0 修法 E 起：终审从 release 改成 latin。原注释说「全文汉字绝对量足够」，
+  // 但本样本只有 8 个汉字 —— 够不到 FULL_HAN_GUARD=200，v0.8.2 的护栏并不覆盖它。
+  // 它当时能 release，是因为那时**没有**句段判据（英文句段不足 → 放行）。
+  // 修法 E 补的正是这个洞：8 个汉字 + 200 字符英文，是"中文套话掩护英文正文"，应当拦。
+  assert.equal(payload.final.verdict, "latin", `终审应判英文主导，实际 ${payload.final.verdict}（${payload.final.why}）`);
+  assert.ok(payload.final.han < 100, "守卫条件：汉字 <100 才启用句段判据");
 });
 
 test("/judge: 全英文文本两个判定一致", async () => {

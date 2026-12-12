@@ -81,7 +81,13 @@ test("已知取舍：≤3 行的中英夹花样本放行（行占比噪声大，
   const r = fullStats(short);
   assert.ok(r.lines <= 3, `样本行数应 ≤3，实际 ${r.lines}`);
   assert.ok(r.englishLineShare < 0.7, `英文行占比不足 0.7，实际 ${r.englishLineShare}`);
-  assert.equal(r.verdict, "release", "短样本放行是本版显式取舍，若此处变 latin 说明门槛被无意放宽");
+  // v0.9.0 修法 E 起：这条期望从 release 改成 latin，**不是放宽门槛，是判据换轨**。
+  // 原判据（纯英文长行的字符占比 + 行占比）对 ≤3 行样本不敏感，只能显式"宁漏勿杀"；
+  // 句段判据（连续英文句子段 ≥150 字符 且 ≥40%）恰好能判这种「一句中文套话 + 一整段英文」——
+  // 而这正是 v0.8.0 想拦却拦不住、v0.9.0 用 747 块真实语料标定过的目标形态。
+  // 汉字 15 个、英文 150+ 字符，人工看也是英文主导，判 latin 是对的。
+  assert.equal(r.verdict, "latin", "修法 E 起此形态判 latin（原 release 是判据换轨前的取舍）");
+  assert.equal(r.han < 100, true, "守卫条件：汉字 <100 才启用句段判据");
 });
 
 test("fullStats 诊断字段齐全：误杀可就地取证", () => {

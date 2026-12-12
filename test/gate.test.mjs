@@ -173,6 +173,14 @@ function install(attempts, config = {}) {
   ctx.services.llm = llm;
   ctx.services.systemPrompt = {
     sections: [],
+    // v0.10.0：宿主中央 order 查询（dsh-zh-yayan/index.js:406 用同一个方法探测上界）。
+    // 默认按 dsh 0.2.2-rc.3 实测值 10200 回答；传 hostSectionMax 可模拟宿主上调上界，
+    // 传 hostSectionOrderThrows 可模拟方法抛错（插件必须回退而不是崩）。
+    getSectionOrder(name) {
+      if (config.hostSectionOrderThrows) throw new Error("boom");
+      if (name !== "DEPLOYMENT_PERSONA_SUFFIX") return undefined;
+      return config.hostSectionMax;
+    },
     section(entry) {
       this.sections.push(entry);
       return () => {};
@@ -209,11 +217,11 @@ test("闸门：英文 → 整段丢弃并重采样，下游只看到中文那一
   const retry = calls[0];
   assert.notEqual(retry, options, "重采样必须用新的 options 对象（loop 请求是 deep-frozen 的）");
   assert.ok(retry.system.startsWith("BASE"), "必须保留原 system");
-  // v0.7.3：lastSample 是判定时刻的累积文本（EN 在 35 字符处即满足 words>=6 判 latin），
-  // 所以断言样本头出现在 hint 里，而不是断言整个 retryHint(EN)。
-  assert.ok(retry.system.includes("Let me check whether the host allow"), "必须点名被丢弃思考的英文开头样本");
-  assert.ok(retry.system.includes("简体中文"), "目标语言要求必须在");
-  assert.ok(retry.system.includes("我需要先"), "正面示范必须在");
+  // v0.9.0：v0.8.0 起强化指令由 retryHint(sample, stage) 动态生成（带被判样本开头 40 字符），
+  // judge.js 里那个静态 RETRY_HINT 常量已不再进入请求 —— 旧断言 includes(静态常量) 因此恒假，
+  // 这就是本测试在 v0.8.6 原版上就红的原因（不是功能坏了，是断言盯错了对象）。
+  assert.ok(retry.system.includes("已被整段丢弃并重新采样"), "必须带上强化指令（动态文案）");
+  assert.ok(retry.system.includes("必须从头到尾都用简体中文书写"), "强化指令要点到语言要求");
   assert.equal(retry.purpose, "agent-loop");
   assert.equal(Object.isFrozen(retry), false);
 
@@ -295,7 +303,9 @@ test("闸门：gate=false 时不重采样（监听器仍在，面板可热打开
   // 监听器照样挂上：面板把 gate 打开后立即生效，不需要重启宿主。
   assert.equal(ctx.listeners.has("llm/stream"), true, "监听器应在，靠 cfg.gate 放行");
   assert.equal(ctx.services.systemPrompt.sections.length, 1);
-  assert.equal(ctx.services.systemPrompt.sections[0].order, 10250);
+  // v0.10.0：order 改为运行时探测。断言的是「排在宿主全部 section 之后」这一性质，
+  // 不是某个魔数 —— 旧断言钉死 10250 正是宿主上调上界后会静默错位的那个值。
+  assert.ok(ctx.services.systemPrompt.sections[0].order >= 11200, "order 必须高于宿主上界 10200 至少 1000");
   const out = await run();
   assert.deepEqual(out, english);
   assert.equal(calls.length, 0);
