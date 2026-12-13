@@ -8,6 +8,20 @@
 - 下一阶段候选：M1 落盘截断（要改 block-end chunk 结构，需真机验证渲染）、判定阈值自适应、
   P15 位置/通道 A/B（section-only vs assemble 固定 vs assemble step 变体）
 
+## [0.13.3] — 2026-12-13 · 🔒 归档
+
+### Changed（归档，无代码变更）
+
+本仓库于 2026-12-13 **归档为只读**，停止维护。本版只做归档声明，运行时代码与 v0.13.2 完全一致（`lib/`、`bin/` SHA256 未变）。
+
+- README 顶部加 `[!WARNING]` 归档横幅：归档日期、最后版本、只读、停止维护、以及「准确率代价从未测量」的警告。
+- 新增 `ARCHIVE.md`：归档原因、已验证清单（6 项，全部可复跑）、未验证清单（含准确率代价与 D3）、怎么 fork 继续用、什么情况下值得重启。
+- package.json 版本 → `0.13.3`，description 改为 `ARCHIVED 2026-12-13 (no longer maintained).…`。
+- 仓库切到 **Archived** 状态：issue / PR / push 全部只读。
+
+### Tested
+
+- 归档前最后一次回归：`node --test test/*.test.mjs` → **201 / pass 201 / fail 0 / todo 0**（与 v0.13.2 相同，证明本版没碰代码）。
 ## [0.13.2] — 2026-12-13
 
 ### Fixed（终审发现并修复的 6 个问题）

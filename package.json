@@ -1,7 +1,7 @@
 {
   "name": "dsh-zh-thinking",
-  "version": "0.13.2",
-  "description": "DSH plugin forcing Chinese reasoning: holds the first reasoning chunks at llm/stream and re-samples any attempt opening in English. 0.13% false-kill on 747 real blocks, retry 7.28%->0.31%, 201 tests, zero deps, ships dryRun + whyCode + doctor.",
+  "version": "0.13.3",
+  "description": "ARCHIVED 2026-12-13 (no longer maintained). DSH plugin that forced Chinese reasoning at the llm/stream waterfall: 0.13% false-kill on 747 real blocks, retry 7.28%->0.31%->0, 201 tests, zero deps. Read-only; accuracy cost of forcing language was never measured - see ARCHIVE.md.",
   "type": "module",
   "main": "lib/index.js",
   "exports": {

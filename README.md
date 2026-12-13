@@ -1,11 +1,23 @@
 # dsh-zh-thinking · 让模型**强制用中文思考**
 
+> [!WARNING]
+> ## 🔒 已归档 · 停止维护
+>
+> **本仓库已于 2026-12-13 归档（Archived），进入只读模式。**
+> 不再接受 issue / PR / 功能请求，也不会再有新版本。最后版本：**v0.13.3**。
+>
+> 代码按 MIT 协议保持可读、可 fork、可自用。归档原因与「已验证 / 未验证」清单见 [ARCHIVE.md](ARCHIVE.md)。
+>
+> ⚠️ **一条必须带走的警告**：强制中文思考**有准确率代价**（三篇 2025 年独立实证，含 EMNLP 2025 Findings），
+> 而本项目**从未测量过**这个代价。要用于生产决策，请先自己验。
+
 > DSH（DeepSeekRuntime）插件。不是"提示它用中文"，而是**在流上拦**：模型第一句思考要是英文，那一次尝试直接丢掉、整段重新采样，只有中文思考才会被送到你眼前。
 >
 > 另外附赠两件小事：**自动展开思考**（不用每次都点开）、**中文思考面板**（看模型今天乖不乖）。
 
+![status](https://img.shields.io/badge/status-archived%20%C2%B7%20no%20longer%20maintained-lightgrey.svg)
 ![license](https://img.shields.io/badge/license-MIT-blue.svg)
-![version](https://img.shields.io/badge/version-0.13.2-green.svg)
+![version](https://img.shields.io/badge/version-0.13.3-green.svg)
 ![tests](https://img.shields.io/badge/tests-201%20passing-brightgreen.svg)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.1-blueviolet.svg)
 
